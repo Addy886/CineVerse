@@ -213,7 +213,36 @@ function renderServers(){let a=availableSources();$('servers').innerHTML=a.lengt
 function renderEpisodes(){let eps=allEpisodes(item),isTV=item.type==='tv'&&eps.length>0;$('episodeControls').hidden=!isTV;$('playerNav').hidden=!isTV;$('playerPrev').disabled=!isTV||ep===0;$('playerNext').disabled=!isTV||ep===eps.length-1;let select=$('episodeSelect');if(isTV){$('episodes').innerHTML=eps.map((e,i)=>`<button class="episode-card ${i===ep?'active':''}" onclick="episode(${i})"><span class="episode-num">${i+1}</span><span><b>Episode ${i+1}: ${esc(e.title)}</b><small>Season ${season+1} · Episode ${i+1}</small></span></button>`).join('');select.innerHTML=eps.map((e,i)=>`<option value="${i}">Episode ${i+1}</option>`).join('');select.value=String(ep);$('prevEpisode').disabled=ep===0;$('nextEpisode').disabled=ep===eps.length-1}else{$('episodes').innerHTML='<div class="muted">Movie playback</div>';select.innerHTML=''}}
 function resetCaptions(){let c=$('captions');c.innerHTML='<option value="off">Captions off</option>';c.disabled=true}
 function resetAudio(){const a=$('audioTrack');a.innerHTML='<option value="auto">Audio: Auto</option>';a.disabled=true}
-async function loadExternalSubtitles(sourceId){document.querySelectorAll('track[data-external-subtitle]').forEach(t=>t.remove());if(!sourceId)return;try{const q=new URLSearchParams({select:'id,language_code,language_label,subtitle_url,is_default,priority',stream_source_id:'eq.'+sourceId,enabled:'eq.true',order:'priority.asc'});const r=await fetch(SUPABASE_URL+'/rest/v1/stream_subtitles?'+q.toString(),{headers:{apikey:SUPABASE_PUBLISHABLE_KEY,Accept:'application/json'}});if(!r.ok)throw new Error('HTTP '+r.status);const rows=await r.json();rows.forEach(row=>{if(!/^https:\/\//i.test(row.subtitle_url||''))return;const t=document.createElement('track');t.dataset.externalSubtitle='true';t.kind='subtitles';t.src=row.subtitle_url;t.srclang=row.language_code||'und';t.label=row.language_label||row.language_code||'Subtitle';if(row.is_default)t.default=true;t.addEventListener('load',captions);video.appendChild(t)});captions()}catch(e){console.warn('Subtitle tracks could not be loaded:',e.message)}}
+async function loadExternalSubtitles(sourceId){
+ document.querySelectorAll('track[data-external-subtitle]').forEach(t=>t.remove());
+ resetCaptions();
+ if(!sourceId){console.warn('No stream source ID was available for subtitle lookup.');return}
+ try{
+  const q=new URLSearchParams({select:'id,language_code,language_label,subtitle_url,is_default,priority',stream_source_id:'eq.'+sourceId,enabled:'eq.true',order:'priority.asc'});
+  const r=await fetch(SUPABASE_URL+'/rest/v1/stream_subtitles?'+q.toString(),{headers:{apikey:SUPABASE_PUBLISHABLE_KEY,Accept:'application/json'}});
+  if(!r.ok)throw new Error('HTTP '+r.status);
+  const rows=await r.json();
+  let defaultTrack=null;
+  rows.forEach(row=>{
+      if(!/^https:\/\//i.test(row.subtitle_url||''))return;
+   const t=document.createElement('track');
+   t.dataset.externalSubtitle='true';t.kind='subtitles';t.src=row.subtitle_url;
+   t.srclang=row.language_code||'und';t.label=row.language_label||row.language_code||'Subtitle';
+   if(row.is_default&&!defaultTrack){t.default=true;defaultTrack=t}
+   t.addEventListener('load',captions);t.addEventListener('error',()=>console.warn('Subtitle file failed to load:',t.src));
+   video.appendChild(t);
+   // Hidden mode forces the browser to fetch and parse the WebVTT file,
+   // while keeping it invisible until the viewer selects it.
+   t.track.mode='hidden';
+  });
+  captions();
+  if(defaultTrack){
+   const tracks=Array.from(video.textTracks);const index=tracks.indexOf(defaultTrack.track);
+   if(index>=0){tracks.forEach((track,i)=>{if(track.kind==='subtitles'||track.kind==='captions')track.mode=i===index?'showing':'disabled'});captions();$('captions').value='native:'+index}
+  }
+  if(!rows.length)console.info('No enabled subtitles were returned for source',sourceId);
+ }catch(e){console.warn('Subtitle tracks could not be loaded:',e.message);$('playerInfo').textContent='Video connected. Subtitle lookup failed: '+e.message}
+}
 
 function captions(){
  const c=$('captions'),old=c.value;let options=[{value:'off',label:'Captions off'}];
@@ -224,12 +253,12 @@ function captions(){
 }
 function destroy(){clearTimeout(hideTimer);$('playerShell').classList.remove('controls-hidden');if(hls){hls.destroy();hls=null}video.pause();document.querySelectorAll('track[data-external-subtitle]').forEach(t=>t.remove());video.removeAttribute('src');video.load();$('quality').innerHTML='<option value="-1">Auto quality</option>';resetCaptions();resetAudio()}
 function currentSrc(){return availableSources()[server]?.src}
-function load(shouldResume){
+async function load(shouldResume){
 destroy();let src=currentSrc();if(!src){$('playerInfo').textContent='No authorised video source is configured for this title.';return}
 if(!/^https:\/\//i.test(src)){$('playerInfo').textContent='Video source must use HTTPS.';return}
 $('playerTitle').textContent=item.title+(item.type==='tv'?' · Episode '+(ep+1):'');$('playerInfo').textContent='Connecting to video source…';let saved=read(PROGRESS)[item.id];
 function ready(){if(shouldResume&&saved&&saved.time>5&&(!saved.ep||saved.ep===ep)){try{video.currentTime=saved.time}catch(e){}}video.play().then(()=>showPlayerUI()).catch(()=>{updatePlay();showPlayerUI()})}
-const selectedSource=availableSources()[server]||{};loadExternalSubtitles(selectedSource.id);
+const selectedSource=availableSources()[server]||{};await loadExternalSubtitles(selectedSource.id);
 const isMp4=selectedSource.type==='mp4'||/\.mp4(?:$|[?#])/i.test(src);
 if(isMp4){video.src=src;video.addEventListener('loadedmetadata',function once(){video.removeEventListener('loadedmetadata',once);$('playerInfo').textContent='MP4 ready';ready()});video.addEventListener('error',()=>{$('playerInfo').textContent='The MP4 source could not be played. Check the source URL and hosting permissions.'},{once:true})}
 else if(window.Hls&&Hls.isSupported()){
@@ -366,7 +395,7 @@ function genreLabel(type,ids){
  const source=type==='tv'?TV_GENRES:MOVIE_GENRES;
  return (ids||[]).map(id=>(source.find(g=>g[0]===Number(id))||[])[1]).filter(Boolean);
 }
-function normalise(raw,type){
+ function normalise(raw,type){
  const mediaType=type||raw.media_type||(raw.first_air_date?'tv':'movie');
  const release=raw.release_date||raw.first_air_date||'';
  const genres=raw.genres?.map(g=>g.name)||genreLabel(mediaType,raw.genre_ids);
@@ -548,7 +577,7 @@ async function detail(id){
  item=entry;season=0;ep=0;
  if(entry.remote){
   try{
-   const type=entry.type,tid=entry.tmdbId;
+      const type=entry.type,tid=entry.tmdbId;
    const [details,credits,similar]=await Promise.all([
     request(type+'/'+tid+'?append_to_response=videos'),
     request(type+'/'+tid+'/credits'),
