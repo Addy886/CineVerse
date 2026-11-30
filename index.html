@@ -73,7 +73,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;border-top:1px solid 
  <div class="head"><h2>Continue Watching</h2><span class="muted" id="continueCount"></span></div><div class="grid" id="continueGrid"></div>
 </section>
 <section class="page" id="movies">
-  <div class="head"><div><h2>Popular Movies</h2><div class="muted">Browse the latest movie catalogue</div></div></div>
+ <div class="head"><div><h2>Popular Movies</h2><div class="muted">Browse the latest movie catalogue</div></div></div>
  <div class="filters"><select id="mGenre"><option value="all">All Movie Genres</option></select><select id="mYear"><option value="all">All Years</option></select><select id="mSort"><option value="new">Sort: Popularity</option><option value="newest">Sort: Newest</option><option value="az">Sort: A–Z</option><option value="old">Sort: Oldest</option><option value="rating">Top Rated</option></select></div>
  <div class="grid" id="movieGrid"></div><div class="pagination" id="moviePagination"></div>
  <div class="browse"><h2>Browse More</h2><div class="chips"><button onclick="go('movies')">Popular Movies</button><button onclick="go('tv')">Popular TV Shows</button><button onclick="go('trending')">Trending This Week</button><button onclick="go('new')">New Releases</button><button onclick="go('genres')">Genres</button><button onclick="go('search')">Search</button></div></div>
@@ -128,6 +128,9 @@ footer{text-align:center;color:var(--muted);font-size:12px;border-top:1px solid 
 <script src="https://cdn.jsdelivr.net/npm/hls.js@1"></script>
 <script>
 'use strict';
+// Shared Supabase settings for the player subtitle loader.
+const SUPABASE_URL='https://lryenvuityisolpmqigr.supabase.co';
+const SUPABASE_PUBLISHABLE_KEY='sb_publishable_YS9idC-LcLcMFM3xtIlP1w_fqO64fkm';
 const DEMO='https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8';
 const data=[
 {id:'bbb',title:'Big Buck Bunny',type:'movie',year:2008,genre:'Animation',desc:'A public sample animated short used to test A2Zflix playback and adaptive streaming. Hosted externally; not a commercial movie source.',kicker:'OPEN MOVIE SAMPLE',c1:'#58734b',c2:'#18251d',stream:DEMO,rating:'—',country:'Sample',duration:'10 min',director:'Blender Foundation',cast:[{name:'Big Buck Bunny',role:'Main character'}]},
@@ -152,7 +155,7 @@ function allEpisodes(x){return x.seasons?.[season]||[]}
 function go(page){
 const allowed=['home','movies','tv','trending','new','genres','search','watchlist','history','detail','player'];
 if(!allowed.includes(page))page='home';
- document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));$(page).classList.add('active');
+document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));$(page).classList.add('active');
 document.querySelectorAll('[data-nav],[data-bottom]').forEach(a=>a.classList.toggle('active',(a.dataset.nav||a.dataset.bottom)===page));
 if(page==='movies')filterList('movie');if(page==='tv')filterList('tv');
 if(page==='watchlist')grid('watchGrid',data.filter(x=>read(SAVED)[x.id]),'Your watchlist is empty. Add titles from their detail pages.');
@@ -230,7 +233,7 @@ async function loadExternalSubtitles(sourceId){
    t.dataset.externalSubtitle='true';t.kind='subtitles';t.src=row.subtitle_url;
    t.srclang=row.language_code||'und';t.label=row.language_label||row.language_code||'Subtitle';
    video.appendChild(t);added++;
-      if(row.is_default&&!defaultTrack)defaultTrack=t;
+   if(row.is_default&&!defaultTrack)defaultTrack=t;
    t.addEventListener('load',()=>{captions();if(row.is_default)t.track.mode='showing'});
    t.addEventListener('error',()=>console.warn('Subtitle file failed to load:',t.src));
   });
@@ -327,7 +330,7 @@ window.addEventListener('hashchange',()=>{let p=location.hash.slice(1);if(p&&$('
 home();filterList('movie');filterList('tv');go(location.hash.slice(1)||'home');
 </script>
 
- <script>
+<script>
 /* A2Zflix TMDB integration layer. Existing local demo playback is retained. */
 (function(){
 'use strict';
@@ -429,7 +432,7 @@ function normalise(raw,type){
   posterUrl:imageUrl(raw.poster_path,'w500'),backdropUrl:imageUrl(raw.backdrop_path,'w1280'),
   popularity:raw.popularity||0,voteAverage:raw.vote_average||0,
   releaseDate:release,raw
-   };
+ };
 }
 function upsertResults(results,type){
  const mapped=(results||[]).map(raw=>normalise(raw,type));
@@ -442,7 +445,7 @@ function upsertResults(results,type){
 }
 function poster(x){
  const bg=x.posterUrl
-  ?`background-image:linear-gradient(0deg,#080710f2,transparent 78%),url('${x.posterUrl}')`
+ ?`background-image:linear-gradient(0deg,#080710f2,transparent 78%),url('${x.posterUrl}')`
   :`--c1:${x.c1||'#584174'};--c2:${x.c2||'#161321'}`;
  return `<div class="poster ${x.posterUrl?'tmdb-poster':''}" style="${bg}"><small>${safeText(x.kicker||x.genre||'A2ZFLIX')}</small><span class="hd">HD</span><strong>${safeText(x.title)}</strong></div>`;
 }
@@ -521,7 +524,7 @@ async function loadHome(){
   if(entry&&!data.some(x=>x.id===id))data.push(entry);
   return {entry,record};
  }).filter(x=>x.entry);
-  byId('continueCount').textContent=continueItems.length+' titles saved locally';
+ byId('continueCount').textContent=continueItems.length+' titles saved locally';
  byId('continueGrid').innerHTML=continueItems.length
   ?continueItems.sort((a,b)=>(b.record.updated||0)-(a.record.updated||0)).map(({entry,record})=>`<article class="card" onclick="resume('${safeText(entry.id)}',${record.ep||0})">${poster(entry)}<div class="title">${safeText(entry.title)}</div><div class="meta">${fmt(record.time)} watched</div></article>`).join('')
   :'<div class="empty">Your progress will appear here after you play a video.</div>';
@@ -636,7 +639,7 @@ async function detail(id){
  };
  watchButton();
  byId('detailFacts').innerHTML=
-  `<div>Released: <b>${safeText(item.releaseDate||item.year)}</b></div>`+
+   `<div>Released: <b>${safeText(item.releaseDate||item.year)}</b></div>`+
   `<div>Duration: <b>${safeText(item.duration||'N/A')}</b></div>`+
   `<div>Genre: <b>${safeText(item.genre)}</b></div>`+
   `<div>Country: <b>${safeText(item.country||'—')}</b></div>`+
@@ -720,7 +723,7 @@ function renderGenres(){
  const selected=genres.find(genre=>String(genre[0])===activeGenreId);
  byId('genreHeading').textContent=selected?selected[1]+' '+(type==='tv'?'TV Shows':'Movies'):'Popular '+(type==='tv'?'TV Shows':'Movies');
  loadGenreResults();
-}
+ }
  async function loadGenreResults(){
  const type=activeGenreType;
  const year=byId('genreYear').value||'all';
@@ -742,7 +745,7 @@ function genre(name){
  if(byId('genreMedia'))byId('genreMedia').value='movie';
  go('genres');
 }
-function searchResults(){
+ function searchResults(){
  const query=byId('query').value.trim();
  clearTimeout(searchDebounce);
  if(!query){byId('searchGrid').innerHTML='<div class="empty">Start typing to search.</div>';return}
