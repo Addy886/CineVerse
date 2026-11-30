@@ -38,7 +38,56 @@ TV episode example:
 12345|tv|1|1|My Licensed Provider|Hindi Server|https://example.com/episode.m3u8|hls|hi|Hindi|1|true</div>
 <div class="actions"><button type="button" id="validateBulk" class="secondary">Validate records</button><button type="button" id="importBulk" disabled>Import valid records</button><button type="button" id="clearBulk" class="secondary">Clear</button></div>
 <div id="bulkStatus" class="status hidden" role="status"></div><div id="bulkResults" class="small" style="margin-top:10px"></div></div>
-<div class="panel"><div class="row"><h2 style="margin:0">Saved sources</h2><button id="refresh" class="secondary" type="button">Refresh</button></div><div id="sourceList" style="margin-top:10px"><div class="empty">Loading…</div></div></div>
+<div class="panel" id="savedSourcesPanel">
+  <div class="row">
+    <h2 style="margin:0">Saved sources</h2>
+    <button id="refresh" class="secondary" type="button">Refresh</button>
+  </div>
+
+  <div class="grid" style="margin-top:14px">
+    <div class="field">
+      <label for="sourceSearch">Search sources</label>
+      <input id="sourceSearch" type="search" placeholder="TMDB ID, name, provider, language…">
+    </div>
+    <div class="field">
+      <label for="mediaFilter">Media type</label>
+      <select id="mediaFilter">
+        <option value="all">All media</option>
+        <option value="movie">Movies</option>
+        <option value="tv">TV episodes</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="statusFilter">Source status</label>
+      <select id="statusFilter">
+        <option value="all">All sources</option>
+        <option value="enabled">Enabled only</option>
+        <option value="disabled">Disabled only</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="row" style="margin-top:16px;flex-wrap:wrap">
+    <label class="checkbox">
+      <input id="selectAllSources" type="checkbox">
+      Select all visible
+    </label>
+    <span id="selectionCount" class="muted small">0 selected</span>
+  </div>
+
+  <div class="actions">
+    <button id="bulkEnable" type="button" disabled>Enable selected</button>
+    <button id="bulkDisable" type="button" class="secondary" disabled>Disable selected</button>
+    <button id="bulkDelete" type="button" class="danger" disabled>Delete selected</button>
+    <button id="clearSelection" type="button" class="secondary" disabled>Clear selection</button>
+  </div>
+
+  <div id="sourceBulkStatus" class="status hidden" role="status"></div>
+
+  <div id="sourceList" style="margin-top:10px">
+    <div class="empty">Loading…</div>
+  </div>
+</div>
 <div class="panel hidden" id="subtitlePanel"><h2 id="subtitleHeading">Subtitle tracks</h2><p class="muted small">Add WebVTT (.vtt) subtitle files for this source. The subtitle file must be hosted over HTTPS and allow access from your website.</p><form id="subtitleForm"><input id="subtitleId" type="hidden"><div class="grid"><div class="field"><label for="subtitleLanguage">Language code</label><input id="subtitleLanguage" maxlength="12" placeholder="en, hi, ja" required></div><div class="field"><label for="subtitleLabel">Language label</label><input id="subtitleLabel" maxlength="60" placeholder="English, Hindi" required></div><div class="field full"><label for="subtitleUrl">Subtitle .vtt URL</label><input id="subtitleUrl" type="url" inputmode="url" placeholder="https://…/subtitles-en.vtt" required></div><div class="field"><label for="subtitlePriority">Priority</label><input id="subtitlePriority" type="number" min="1" step="1" value="1"></div><div class="field"><label class="checkbox"><input id="subtitleEnabled" type="checkbox" checked> Subtitle enabled</label><label class="checkbox"><input id="subtitleDefault" type="checkbox"> Default subtitle</label></div></div><div class="actions"><button type="submit" id="subtitleSave">Add subtitle</button><button type="button" class="secondary" id="subtitleCancel">Cancel edit</button><button type="button" class="secondary" id="subtitleClose">Close</button></div></form><div id="subtitleList" style="margin-top:12px"></div></div>
 </section>
 </main>
