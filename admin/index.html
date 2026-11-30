@@ -65,6 +65,12 @@ TV episode example:
         <option value="disabled">Disabled only</option>
       </select>
     </div>
+    <div class="field">
+  <label for="languageFilter">Audio language</label>
+  <select id="languageFilter">
+    <option value="all">All languages</option>
+  </select>
+    </div>
   </div>
 
   <div class="row" style="margin-top:16px;flex-wrap:wrap">
@@ -134,6 +140,7 @@ function getFilteredSources() {
   const search = $('sourceSearch').value.trim().toLowerCase();
   const media = $('mediaFilter').value;
   const state = $('statusFilter').value;
+  const language = $('languageFilter').value;
 
   return allSources.filter(row => {
     const searchable = [
@@ -150,10 +157,48 @@ function getFilteredSources() {
     if (state === 'enabled' && !row.enabled) return false;
     if (state === 'disabled' && row.enabled) return false;
 
+const rowLanguage = (
+  row.audio_label || row.audio_language || 'Unknown'
+).toLowerCase();
+
+if (
+  language !== 'all' &&
+  rowLanguage !== language.toLowerCase()
+) return false;
+
+return true;
+
     return true;
   });
 }
 
+function updateLanguageFilter() {
+  const filter = $('languageFilter');
+  const currentValue = filter.value;
+
+  const languages = [
+    ...new Set(
+      allSources.map(row =>
+        (row.audio_label || row.audio_language || 'Unknown').trim()
+      )
+    )
+  ].sort((a, b) => a.localeCompare(b));
+
+  filter.innerHTML = '<option value="all">All languages</option>';
+
+  languages.forEach(language => {
+    const option = document.createElement('option');
+    option.value = language.toLowerCase();
+    option.textContent = language;
+    filter.appendChild(option);
+  });
+
+  if (
+    [...filter.options].some(option => option.value === currentValue)
+  ) {
+    filter.value = currentValue;
+  }
+}
 function renderSources() {
   const box = $('sourceList');
   const data = getFilteredSources();
@@ -276,6 +321,8 @@ async function loadSources() {
 
     allSources = data || [];
 
+    updateLanguageFilter();
+    
     const existingIds = new Set(allSources.map(r => String(r.id)));
 
     selectedSourceIds.forEach(id => {
@@ -296,7 +343,8 @@ async function loadSources() {
 $('sourceSearch').addEventListener('input', renderSources);
 $('mediaFilter').addEventListener('change', renderSources);
 $('statusFilter').addEventListener('change', renderSources);
-
+$('languageFilter').addEventListener('change', renderSources);
+  
 // Select all currently visible sources
 $('selectAllSources').addEventListener('change', () => {
   const visible = getFilteredSources();
