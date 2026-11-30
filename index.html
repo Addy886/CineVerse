@@ -263,7 +263,10 @@ function captions(){
 function destroy(){clearTimeout(hideTimer);$('playerShell').classList.remove('controls-hidden');if(hls){hls.destroy();hls=null}video.pause();document.querySelectorAll('track[data-external-subtitle]').forEach(t=>t.remove());video.removeAttribute('src');video.load();$('quality').innerHTML='<option value="-1">Auto quality</option>';resetCaptions();resetAudio()}
 function currentSrc(){return availableSources()[server]?.src}
 async function load(shouldResume){
-destroy();let src=currentSrc();if(!src){$('playerInfo').textContent='No authorised video source is configured for this title.';return}
+destroy();
+renderAudioOptions();
+renderServers();
+let src=currentSrc();if(!src){$('playerInfo').textContent='No authorised video source is configured for this title.';return}
 if(!/^https:\/\//i.test(src)){$('playerInfo').textContent='Video source must use HTTPS.';return}
 $('playerTitle').textContent=item.title+(item.type==='tv'?' · Episode '+(ep+1):'');$('playerInfo').textContent='Connecting to video source…';let saved=read(PROGRESS)[item.id];
 const selectedSource=availableSources()[server]||{};const sourceId=selectedSource.id;
