@@ -172,6 +172,7 @@ async function validateBulk() {
   const lines = $('bulkInput').value.split(/\r?\n/);
   const parsedRows = [];
   const errors = [];
+  let invalidCount = 0;
 
   lines.forEach((originalLine, index) => {
     const line = originalLine.trim();
@@ -181,10 +182,11 @@ async function validateBulk() {
     const parsed = parseBulkLine(line, index + 1);
 
     if (parsed.error) {
+      invalidCount++;
       errors.push(parsed.error);
     } else {
       parsedRows.push(parsed);
-    }
+        }
   });
 
   if (!parsedRows.length && !errors.length) {
@@ -232,7 +234,6 @@ async function validateBulk() {
 
   validatedBulkRows = accepted;
 
-  const invalidCount = errors.filter(x => !x.includes('duplicate')).length;
   const duplicateCount = batchDuplicates + databaseDuplicates;
 
   const summary =
