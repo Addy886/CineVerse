@@ -71,13 +71,279 @@ $('mediaType').addEventListener('change',toggleTv);$('cancelEdit').addEventListe
 $('loginForm').addEventListener('submit',async e=>{e.preventDefault();clearStatus('loginStatus');$('loginButton').disabled=true;try{const {data,error}=await client.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});if(error)throw error;await checkAdmin(data.session)}catch(err){status('loginStatus','Sign-in failed: '+err.message,'bad')}finally{$('loginButton').disabled=false}});
 $('signOut').addEventListener('click',async()=>{await client.auth.signOut();showLogin()});
 $('sourceForm').addEventListener('submit',async e=>{e.preventDefault();clearStatus('appStatus');const tv=$('mediaType').value==='tv';const url=$('streamUrl').value.trim();if(!/^https:\/\//i.test(url)){status('appStatus','The stream URL must start with https://','bad');return}const payload={tmdb_id:Number($('tmdbId').value),media_type:$('mediaType').value,audio_language:$('audioLanguage').value.trim()||null,audio_label:$('audioLabel').value.trim()||null,season_number:tv?Number($('seasonNumber').value):null,episode_number:tv?Number($('episodeNumber').value):null,provider:$('provider').value.trim(),source_name:$('sourceName').value.trim(),stream_url:url,stream_type:$('streamType').value,enabled:$('enabled').checked,priority:Number($('priority').value)};if(!payload.tmdb_id||!payload.provider||!payload.source_name||!payload.priority||(tv&&(!payload.season_number||!payload.episode_number))){status('appStatus','Please complete all required fields with valid numbers.','bad');return}$('saveButton').disabled=true;try{let result;if($('recordId').value){result=await client.from('stream_sources').update(payload).eq('id',$('recordId').value)}else{result=await client.from('stream_sources').insert(payload)}if(result.error)throw result.error;status('appStatus',$('recordId').value?'Source updated successfully.':'Source added successfully.','good');resetForm();await loadSources()}catch(err){status('appStatus','Could not save source: '+err.message,'bad')}finally{$('saveButton').disabled=false}});
-// Bulk import parser and validator. Input format: 12 pipe-delimited columns.
-let validatedBulkRows=[];
-function parseBulkLine(line,lineNumber){const f=line.split('|').map(v=>v.trim());if(f.length!==12)return {error:`Line ${lineNumber}: expected 12 fields, found ${f.length}.`};const [tmdb,media,season,episode,provider,name,url,format,lang,label,priority,enabled]=f;const n=Number(tmdb),p=Number(priority),s=season?Number(season):null,ep=episode?Number(episode):null;const errors=[];if(!Number.isInteger(n)||n<1)errors.push('TMDB ID must be a positive whole number');if(!['movie','tv'].includes(media))errors.push('media_type must be movie or tv');if(media==='tv'&&(!Number.isInteger(s)||s<1||!Number.isInteger(ep)||ep<1))errors.push('TV records need positive season and episode numbers');if(media==='movie'&&(season||episode))errors.push('Movie records must leave season and episode blank');if(!provider)errors.push('provider is required');if(!name)errors.push('source_name is required');if(!/^https:\/\//i.test(url))errors.push('stream_url must start with https://');if(!['mp4','hls'].includes(format))errors.push('stream_type must be mp4 or hls');if(!Number.isInteger(p)||p<1)errors.push('priority must be a positive whole number');if(!['true','false'].includes(enabled.toLowerCase()))errors.push('enabled must be true or false');if(lang.length>12||label.length>60)errors.push('audio language fields are too long');if(errors.length)return {error:`Line ${lineNumber}: ${errors.join('; ')}.`};return {row:{tmdb_id:n,media_type:media,season_number:media==='tv'?s:null,episode_number:media==='tv'?ep:null,provider,source_name:name,stream_url:url,stream_type:format,audio_language:lang||null,audio_label:label||null,priority:p,enabled:enabled.toLowerCase()==='true'}}}
-function validateBulk(){clearStatus('bulkStatus');$('bulkResults').textContent='';validatedBulkRows=[];const lines=$('bulkInput').value.split(/\r?\n/).map(x=>x.trim()).filter(x=>x&&!x.startsWith('#'));if(!lines.length){status('bulkStatus','Paste at least one record first.','bad');$('importBulk').disabled=true;return}const errors=[];lines.forEach((line,i)=>{const parsed=parseBulkLine(line,i+1);if(parsed.error)errors.push(parsed.error);else validatedBulkRows.push(parsed.row)});if(errors.length){status('bulkStatus',`${validatedBulkRows.length} valid record(s), ${errors.length} invalid line(s). Correct the invalid lines, then validate again.`,'bad');$('bulkResults').textContent=errors.join('\n');$('importBulk').disabled=true;return}status('bulkStatus',`${validatedBulkRows.length} record(s) passed validation. Nothing has been saved yet.`,'good');$('bulkResults').textContent='Review the pasted records carefully, then choose “Import valid records”.';$('importBulk').disabled=false}
-$('validateBulk').addEventListener('click',validateBulk);
-$('clearBulk').addEventListener('click',()=>{$('bulkInput').value='';$('bulkResults').textContent='';clearStatus('bulkStatus');validatedBulkRows=[];$('importBulk').disabled=true});
-$('importBulk').addEventListener('click',async()=>{if(!validatedBulkRows.length)return;if(!confirm(`Import ${validatedBulkRows.length} source record(s) into Supabase? This action creates records and does not upload video files.`))return;const rows=[...validatedBulkRows];$('importBulk').disabled=true;$('validateBulk').disabled=true;$('clearBulk').disabled=true;let ok=0;const results=[];for(let i=0;i<rows.length;i++){const {error}=await client.from('stream_sources').insert(rows[i]);if(error){results.push(`Line ${i+1}: FAILED — ${error.message}`)}else{ok++;results.push(`Line ${i+1}: SAVED — TMDB ${rows[i].tmdb_id} (${rows[i].media_type}${rows[i].media_type==='tv'?`, S${rows[i].season_number} E${rows[i].episode_number}`:''}) · ${rows[i].audio_label||rows[i].audio_language||'Audio unspecified'}`)}$('bulkResults').textContent=results.join('\n');status('bulkStatus',`Import running: ${i+1} of ${rows.length} processed · ${ok} saved.`)}status('bulkStatus',`Import finished: ${ok} saved, ${rows.length-ok} failed. Review the results below.`,(ok===rows.length?'good':(ok?'':'bad')));$('validateBulk').disabled=false;$('clearBulk').disabled=false;validatedBulkRows=[];await loadSources()});
+
+// Bulk import with batch and database duplicate protection.
+let validatedBulkRows = [];
+
+function bulkKey(r) {
+  return [
+    r.tmdb_id,
+    r.media_type,
+    r.season_number ?? '',
+    r.episode_number ?? '',
+    String(r.stream_url || '').trim(),
+    String(r.audio_language || '').trim().toLowerCase()
+  ].join('|');
+}
+
+function parseBulkLine(line, lineNumber) {
+  const f = line.split('|').map(v => v.trim());
+
+  if (f.length !== 12) {
+    return { error: `Line ${lineNumber}: expected 12 fields, found ${f.length}.` };
+  }
+
+  const [tmdb, media, season, episode, provider, name, url, format, lang, label, priority, enabled] = f;
+  const n = Number(tmdb);
+  const p = Number(priority);
+  const s = season ? Number(season) : null;
+  const ep = episode ? Number(episode) : null;
+  const errors = [];
+
+  if (!Number.isInteger(n) || n < 1) errors.push('TMDB ID must be a positive whole number');
+  if (!['movie', 'tv'].includes(media)) errors.push('media_type must be movie or tv');
+
+  if (media === 'tv' && (!Number.isInteger(s) || s < 1 || !Number.isInteger(ep) || ep < 1)) {
+    errors.push('TV records need positive season and episode numbers');
+  }
+
+  if (media === 'movie' && (season || episode)) {
+    errors.push('Movie records must leave season and episode blank');
+  }
+
+  if (!provider) errors.push('provider is required');
+  if (!name) errors.push('source_name is required');
+
+  try {
+    if (new URL(url).protocol !== 'https:') errors.push('stream_url must use HTTPS');
+  } catch (_) {
+    errors.push('stream_url must be a valid HTTPS URL');
+  }
+
+  if (!['mp4', 'hls'].includes(format)) errors.push('stream_type must be mp4 or hls');
+  if (!Number.isInteger(p) || p < 1) errors.push('priority must be a positive whole number');
+  if (!['true', 'false'].includes(enabled.toLowerCase())) errors.push('enabled must be true or false');
+  if (lang.length > 12 || label.length > 60) errors.push('audio language fields are too long');
+
+  if (errors.length) {
+    return { error: `Line ${lineNumber}: ${errors.join('; ')}.` };
+  }
+
+  return {
+    row: {
+      tmdb_id: n,
+      media_type: media,
+      season_number: media === 'tv' ? s : null,
+      episode_number: media === 'tv' ? ep : null,
+      provider,
+      source_name: name,
+      stream_url: url,
+      stream_type: format,
+      audio_language: lang || null,
+      audio_label: label || null,
+      priority: p,
+      enabled: enabled.toLowerCase() === 'true'
+    },
+    lineNumber
+  };
+}
+
+async function getExistingBulkKeys(rows) {
+  const ids = [...new Set(rows.map(r => r.tmdb_id))];
+
+  if (!ids.length) return new Set();
+
+  const { data, error } = await client
+    .from('stream_sources')
+    .select('tmdb_id,media_type,season_number,episode_number,stream_url,audio_language')
+    .in('tmdb_id', ids);
+
+  if (error) throw error;
+
+  return new Set((data || []).map(bulkKey));
+}
+
+async function validateBulk() {
+  clearStatus('bulkStatus');
+  $('bulkResults').textContent = '';
+  validatedBulkRows = [];
+  $('importBulk').disabled = true;
+
+  const lines = $('bulkInput').value.split(/\r?\n/);
+  const parsedRows = [];
+  const errors = [];
+
+  lines.forEach((originalLine, index) => {
+    const line = originalLine.trim();
+
+    if (!line || line.startsWith('#')) return;
+
+    const parsed = parseBulkLine(line, index + 1);
+
+    if (parsed.error) {
+      errors.push(parsed.error);
+    } else {
+      parsedRows.push(parsed);
+    }
+  });
+
+  if (!parsedRows.length && !errors.length) {
+    status('bulkStatus', 'Paste at least one record first.', 'bad');
+    return;
+  }
+
+  let existingKeys;
+
+  try {
+    status('bulkStatus', 'Checking existing Supabase records…');
+    existingKeys = await getExistingBulkKeys(parsedRows.map(x => x.row));
+  } catch (err) {
+    status('bulkStatus', 'Could not check existing records. Nothing has been imported: ' + err.message, 'bad');
+    return;
+  }
+
+  const batchKeys = new Set();
+  const accepted = [];
+  let batchDuplicates = 0;
+  let databaseDuplicates = 0;
+
+  parsedRows.forEach(item => {
+    const key = bulkKey(item.row);
+
+    if (batchKeys.has(key)) {
+      batchDuplicates++;
+      errors.push(`Line ${item.lineNumber}: duplicate of an earlier line in this batch.`);
+      return;
+    }
+
+    batchKeys.add(key);
+
+    if (existingKeys.has(key)) {
+      databaseDuplicates++;
+      errors.push(`Line ${item.lineNumber}: this source already exists in Supabase.`);
+      return;
+    }
+
+    accepted.push({
+      row: item.row,
+      lineNumber: item.lineNumber
+    });
+  });
+
+  validatedBulkRows = accepted;
+
+  const invalidCount = errors.filter(x => !x.includes('duplicate')).length;
+  const duplicateCount = batchDuplicates + databaseDuplicates;
+
+  const summary =
+    `${accepted.length} new record(s) ready, ` +
+    `${invalidCount} invalid line(s), ` +
+    `${duplicateCount} duplicate line(s).`;
+
+  status('bulkStatus', summary, accepted.length ? 'good' : 'bad');
+
+  $('bulkResults').textContent = errors.length
+    ? errors.join('\n') + '\n\n'
+    : '';
+
+  $('bulkResults').textContent += accepted.length
+    ? 'Only new, valid records will be imported. Review the results before importing.'
+    : 'There are no new records ready to import.';
+
+  $('importBulk').disabled = accepted.length === 0;
+}
+
+$('validateBulk').addEventListener('click', validateBulk);
+
+$('bulkInput').addEventListener('input', () => {
+  validatedBulkRows = [];
+  $('importBulk').disabled = true;
+  clearStatus('bulkStatus');
+  $('bulkResults').textContent = '';
+});
+
+$('clearBulk').addEventListener('click', () => {
+  $('bulkInput').value = '';
+  $('bulkResults').textContent = '';
+  clearStatus('bulkStatus');
+  validatedBulkRows = [];
+  $('importBulk').disabled = true;
+});
+
+$('importBulk').addEventListener('click', async () => {
+  if (!validatedBulkRows.length) return;
+
+  if (!confirm(
+    `Import ${validatedBulkRows.length} new source record(s) into Supabase?`
+  )) return;
+
+  const rows = [...validatedBulkRows];
+
+  $('importBulk').disabled = true;
+  $('validateBulk').disabled = true;
+  $('clearBulk').disabled = true;
+
+  let saved = 0;
+  let skipped = 0;
+  let failed = 0;
+  const results = [];
+
+  try {
+    // Check the database again immediately before importing.
+    const existingKeys = await getExistingBulkKeys(rows.map(x => x.row));
+
+    for (const item of rows) {
+      const row = item.row;
+      const key = bulkKey(row);
+
+      if (existingKeys.has(key)) {
+        skipped++;
+        results.push(`Line ${item.lineNumber}: SKIPPED — duplicate already exists.`);
+        continue;
+      }
+
+      const { error } = await client
+        .from('stream_sources')
+        .insert(row);
+
+      if (error) {
+        failed++;
+        results.push(`Line ${item.lineNumber}: FAILED — ${error.message}`);
+      } else {
+        saved++;
+        existingKeys.add(key);
+        results.push(
+          `Line ${item.lineNumber}: SAVED — TMDB ${row.tmdb_id} · ` +
+          `${row.media_type} · ${row.audio_label || row.audio_language || 'Audio unspecified'}`
+        );
+      }
+
+      $('bulkResults').textContent = results.join('\n');
+      status(
+        'bulkStatus',
+        `Import running: ${saved + skipped + failed} of ${rows.length} processed.`
+      );
+    }
+
+    status(
+      'bulkStatus',
+      `Import finished: ${saved} saved, ${skipped} duplicates skipped, ${failed} failed.`,
+      failed === 0 ? 'good' : 'bad'
+    );
+
+  } catch (err) {
+    status('bulkStatus', 'Import stopped because the duplicate check failed: ' + err.message, 'bad');
+  }
+
+  validatedBulkRows = [];
+  $('validateBulk').disabled = false;
+  $('clearBulk').disabled = false;
+  $('importBulk').disabled = true;
+
+  $('bulkResults').textContent = results.join('\n') || 'No records were imported.';
+
+  await loadSources();
+});
 client.auth.getSession().then(({data})=>checkAdmin(data.session));client.auth.onAuthStateChange((_event,session)=>{if(!session)showLogin()});toggleTv();
 })();
 </script>
