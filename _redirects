@@ -1,0 +1,3 @@
+# Serve the single-page A2Zflix app for clean movie and TV detail URLs.
+# Existing real files such as robots.txt and sitemap.xml remain directly accessible.
+/* /index.html 200
