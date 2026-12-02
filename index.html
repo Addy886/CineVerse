@@ -4,7 +4,21 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0c0b14">
-<title>A2Zflix | Movies &amp; TV Shows</title>
+<meta name="description" content="Discover movies and TV shows on A2Zflix. Explore titles by genre, release year, cast, language and more, with authorised viewing options where available.">
+<meta name="robots" content="index,follow,max-image-preview:large">
+<link rel="canonical" href="https://cineverse-534.pages.dev/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="A2Zflix">
+<meta property="og:title" content="A2Zflix | Discover Movies &amp; TV Shows">
+<meta property="og:description" content="Discover movies and TV shows by genre, release year, cast and language.">
+<meta property="og:url" content="https://cineverse-534.pages.dev/">
+<meta property="og:image" content="https://cineverse-534.pages.dev/og-image.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="A2Zflix | Discover Movies &amp; TV Shows">
+<meta name="twitter:description" content="Discover movies and TV shows by genre, release year, cast and language.">
+<meta name="twitter:image" content="https://cineverse-534.pages.dev/og-image.png">
+<title>A2Zflix | Discover Movies &amp; TV Shows</title>
+<script id="a2zflix-seo-jsonld" type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"A2Zflix","url":"https://cineverse-534.pages.dev/","description":"Discover movies and TV shows by genre, release year, cast and language."}</script>
 <style>
 :root{--bg:#0c0b14;--panel:#151421;--panel2:#211f2e;--line:#302c41;--text:#f7f6fb;--muted:#a6a2b5;--purple:#8057f5;--purple2:#a78bfa;--green:#08d184}
 *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,Arial,sans-serif}button,input,select{font:inherit}button,a{cursor:pointer}a{color:inherit;text-decoration:none}button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid #b9a5ff;outline-offset:3px}
@@ -75,7 +89,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;border-top:1px solid 
  <div class="drawer-feature"><button onclick="genre('Adventure')">Adventure</button><button onclick="genre('Drama')">Drama</button><button onclick="genre('Animation')">Animation</button><button onclick="genre('Comedy')">Comedy</button></div>
 </aside>
 <main>
- <section class="page active" id="home">
+<section class="page active" id="home">
  <div class="hero"><div class="hero-content"><div class="eyebrow">YOUR SCREEN. YOUR STORY.</div><h1>Discover your next favourite story.</h1><p>Explore movies and series, save titles to your watchlist and continue where you left off.</p><div class="hero-buttons"><button class="btn" onclick="detail('bbb')">▶ Watch demo</button><button class="btn secondary" onclick="go('movies')">Explore catalogue</button></div></div></div>
  <div class="head"><div><h2>Trending on A2Zflix</h2><div class="muted">Explore movies and TV shows</div></div><a class="link" href="#trending">View all →</a></div><div class="grid" id="trendingGrid"></div>
  <div class="head"><h2>Popular Movies</h2><a class="link" href="#movies">See all →</a></div><div class="grid" id="homeMovies"></div>
@@ -183,13 +197,13 @@ $('continueCount').textContent=items.length+' titles saved locally';
 $('continueGrid').innerHTML=items.length?items.sort((a,b)=>(b.p.updated||0)-(a.p.updated||0)).map(v=>`<article class="card" onclick="resume('${v.x.id}',${v.p.ep||0})">${poster(v.x)}<div class="title">${esc(v.x.title)}</div><div class="meta">${fmt(v.p.time)} watched</div></article>`).join(''):'<div class="empty">Your progress will appear here after you play a video.</div>';
 }
 function filtered(type){
-let g=$(type==='movie'?'mGenre':'tGenre').value,y=$(type==='movie'?'mYear':'tYear').value,s=$(type==='movie'?'mSort':'tSort').value;
+ let g=$(type==='movie'?'mGenre':'tGenre').value,y=$(type==='movie'?'mYear':'tYear').value,s=$(type==='movie'?'mSort':'tSort').value;
 let a=data.filter(x=>x.type===type&&(g==='all'||x.genre===g)&&(y==='all'||String(x.year)===y));
 if(s==='az')a.sort((x,y)=>x.title.localeCompare(y.title));else if(s==='old')a.sort((x,y)=>x.year-y.year);else a.sort((x,y)=>y.year-x.year);
 return a;
 }
 function filterList(type){
- let a=filtered(type),page=pageState[type],pages=Math.max(1,Math.ceil(a.length/PAGE_SIZE));if(page>pages)page=pageState[type]=pages;
+let a=filtered(type),page=pageState[type],pages=Math.max(1,Math.ceil(a.length/PAGE_SIZE));if(page>pages)page=pageState[type]=pages;
 grid(type==='movie'?'movieGrid':'tvGrid',a.slice((page-1)*PAGE_SIZE,page*PAGE_SIZE),'No titles match these filters.');
 let id=type==='movie'?'moviePagination':'tvPagination';
 $(id).innerHTML=`<button class="btn dark" onclick="changePage('${type}',-1)" ${page===1?'disabled':''}>‹ &nbsp; Previous</button><span class="page-number">Page ${page} of ${pages}</span><button class="btn" onclick="changePage('${type}',1)" ${page===pages?'disabled':''}>Next &nbsp; ›</button>`;
@@ -472,8 +486,16 @@ function poster(x){
   :`--c1:${x.c1||'#584174'};--c2:${x.c2||'#161321'}`;
  return `<div class="poster ${x.posterUrl?'tmdb-poster':''}" style="${bg}"><small>${safeText(x.kicker||x.genre||'A2ZFLIX')}</small><span class="hd">HD</span><strong>${safeText(x.title)}</strong></div>`;
 }
+function slugifyTitle(value){
+ return String(value||'title').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,80)||'title';
+}
+function titlePath(entry){
+ if(entry&&entry.remote&&entry.tmdbId&&/^\d+$/.test(String(entry.tmdbId)))return '/'+(entry.type==='tv'?'tv':'movie')+'/'+slugifyTitle(entry.title)+'-'+String(entry.tmdbId);
+ return '/#home';
+}
 function card(x){
- return `<article class="card" onclick="window.a2zflix.openDetail('${safeText(x.id)}')">${poster(x)}<div class="title">${safeText(x.title)}</div><div class="meta">${safeText(x.year)}<span class="tag">${x.type==='tv'?'TV Show':'Movie'}</span>${x.rating&&x.rating!=='—'?' · ★ '+safeText(x.rating):''}</div></article>`;
+ const href=titlePath(x);
+ return `<a class="card" href="${href}" style="display:block;color:inherit;text-decoration:none" onclick="return window.a2zflix.navigateTitle(event,'${safeText(x.id)}',this.href)">${poster(x)}<div class="title">${safeText(x.title)}</div><div class="meta">${safeText(x.year)}<span class="tag">${x.type==='tv'?'TV Show':'Movie'}</span>${x.rating&&x.rating!=='—'?' · ★ '+safeText(x.rating):''}</div></a>`;
 }
 function grid(id,items,message){
  const el=byId(id);if(!el)return;
@@ -560,7 +582,7 @@ async function loadTrending(){
  catch(error){showLoading('trendingPageGrid','Unable to load trending titles. '+error.message)}
 }
 async function loadNew(){
- showLoading('newGrid','Loading new releases…');
+  showLoading('newGrid','Loading new releases…');
  try{const result=await request('movie/now_playing');grid('newGrid',upsertResults(result.results||[],'movie'));}
  catch(error){showLoading('newGrid','Unable to load new releases. '+error.message)}
 }
@@ -607,6 +629,56 @@ async function getRemote(id){
  const raw=await request(match[1]+'/'+match[2]);
  const entry=normalise(raw,match[1]);data.push(entry);return entry;
 }
+function updateSeoForTitle(entry){
+ const base='https://cineverse-534.pages.dev';
+ const canonical=base+titlePath(entry);
+ const kind=entry.type==='tv'?'TV Series':'Movie';
+ const year=entry.year&&entry.year!=='—'?' ('+entry.year+')':'';
+ const title=(entry.title||'Title')+year+' – '+kind+' Details | A2Zflix';
+ const description=String(entry.desc||'Explore '+(entry.title||'this title')+' on A2Zflix.').replace(/\s+/g,' ').trim().slice(0,155);
+ document.title=title;
+ const setMeta=(selector,attr,value)=>{let el=document.querySelector(selector);if(el)el.setAttribute(attr,value)};
+ setMeta('meta[name="description"]','content',description);
+ setMeta('link[rel="canonical"]','href',canonical);
+ setMeta('meta[property="og:type"]','content','website');
+ setMeta('meta[property="og:title"]','content',title);
+ setMeta('meta[property="og:description"]','content',description);
+ setMeta('meta[property="og:url"]','content',canonical);
+ setMeta('meta[name="twitter:title"]','content',title);
+ setMeta('meta[name="twitter:description"]','content',description);
+ if(entry.posterUrl)setMeta('meta[property="og:image"]','content',entry.posterUrl);
+ if(entry.posterUrl)setMeta('meta[name="twitter:image"]','content',entry.posterUrl);
+ const tmdbUrl=entry.tmdbId?'https://www.themoviedb.org/'+(entry.type==='tv'?'tv/':'movie/')+entry.tmdbId:'';
+ const schema={
+  '@context':'https://schema.org',
+  '@type':entry.type==='tv'?'TVSeries':'Movie',
+  name:entry.title||'Untitled',
+  description:description,
+  url:canonical,
+  image:entry.posterUrl||undefined,
+  datePublished:entry.releaseDate||undefined,
+  genre:Array.isArray(entry.rawDetails?.genres)?entry.rawDetails.genres.map(g=>g.name):(String(entry.genre||'').split(', ').filter(Boolean)),
+  sameAs:tmdbUrl||undefined
+ };
+ const raw=entry.rawDetails||entry.raw||{};
+ if(Number(raw.vote_count)>0&&Number(raw.vote_average)>=0){schema.aggregateRating={'@type':'AggregateRating',ratingValue:Number(raw.vote_average).toFixed(1),bestRating:10,worstRating:0,ratingCount:Number(raw.vote_count)}}
+ Object.keys(schema).forEach(key=>schema[key]===undefined&&delete schema[key]);
+ const script=byId('a2zflix-seo-jsonld');if(script)script.textContent=JSON.stringify(schema);
+}
+function resetSeoHome(){
+ document.title='A2Zflix | Discover Movies & TV Shows';
+ const setMeta=(selector,attr,value)=>{let el=document.querySelector(selector);if(el)el.setAttribute(attr,value)};
+ setMeta('meta[name="description"]','content','Discover movies and TV shows on A2Zflix. Explore titles by genre, release year, cast, language and more, with authorised viewing options where available.');
+ setMeta('link[rel="canonical"]','href','https://cineverse-534.pages.dev/');
+ setMeta('meta[property="og:title"]','content','A2Zflix | Discover Movies & TV Shows');
+ setMeta('meta[property="og:description"]','content','Discover movies and TV shows by genre, release year, cast and language.');
+ setMeta('meta[property="og:url"]','content','https://cineverse-534.pages.dev/');
+ const script=byId('a2zflix-seo-jsonld');if(script)script.textContent=JSON.stringify({'@context':'https://schema.org','@type':'WebSite',name:'A2Zflix',url:'https://cineverse-534.pages.dev/',description:'Discover movies and TV shows by genre, release year, cast and language.'});
+}
+function routeTitleId(){
+ const match=location.pathname.match(/^\/(movie|tv)\/[^/]*-(\d+)\/?$/);
+ return match?'tmdb_'+(match[1]==='tv'?'tv':'movie')+'_'+match[2]:null;
+}
 async function detail(id){
  const requestId=++activeDetailRequest;
  let entry=data.find(x=>x.id===id);
@@ -621,6 +693,9 @@ async function detail(id){
   return;
  }
  item=entry;season=0;ep=0;
+ const canonicalPath=titlePath(entry);
+ if(canonicalPath!=='/#home'&&location.pathname!==canonicalPath)history.pushState({a2zflixTitle:entry.id},'',canonicalPath);
+ updateSeoForTitle(entry);
  // Show the detail page immediately. Network metadata and source checks fill it in afterward.
  byId('crumb').textContent=entry.title||'Loading title…';
  byId('detailTitle').textContent=entry.title||'Loading title…';
@@ -665,6 +740,7 @@ async function detail(id){
   }catch(error){toast('Some catalogue details or authorised sources could not be loaded. '+error.message)}
  }
  if(requestId!==activeDetailRequest)return;
+ updateSeoForTitle(item);
  byId('crumb').textContent=item.title;
  byId('detailArt').textContent=item.title;
  byId('detailHero').style.setProperty('--art1',item.c1||'#584174');
@@ -771,7 +847,7 @@ function renderGenres(){
  }
  async function loadGenreResults(){
  const type=activeGenreType;
- const year=byId('genreYear').value||'all';
+  const year=byId('genreYear').value||'all';
  const sort=byId('genreSort').value||'new';
  showLoading('genreGrid','Loading genre results…');
  try{
@@ -824,7 +900,11 @@ function go(page){
  if(page==='watchlist')renderWatchlist();
  if(page==='history')renderHistory();
  window.scrollTo(0,0);
- if(location.hash!=='#'+page)history.replaceState(null,'','#'+page);
+ if(page!=='detail'&&page!=='player'){
+  const nextUrl=page==='home'?'/':'/#'+page;
+  if(location.pathname!=='/'||location.hash!==(page==='home'?'':'#'+page))history.replaceState(null,'',nextUrl);
+  resetSeoHome();
+ }
 }
 async function resume(id,index){
  const entry=data.find(x=>x.id===id);
@@ -901,7 +981,7 @@ function renderEmbedLanguageOptions(){
  select.value=selectedAudioLanguage;
  select.disabled=languages.length===1;
  bar.hidden=false;
- }
+}
 
 function destroyEmbedPlayer(){
  clearTimeout(hideTimer);
@@ -973,15 +1053,28 @@ byId('embedLanguageSelect').addEventListener('change',event=>{
 
 
 /* Expose replacements for the original inline handlers and existing player callbacks. */
-window.a2zflix=window.a2zflix||{};window.a2zflix.openDetail=detail;
+window.a2zflix=window.a2zflix||{};
+window.a2zflix.openDetail=detail;
+window.a2zflix.navigateTitle=function(event,id){
+ if(event&& (event.metaKey||event.ctrlKey||event.shiftKey||event.altKey||event.button!==0))return true;
+ if(event)event.preventDefault();detail(id);return false;
+};
 window.go=go;window.home=home;window.filterList=filterList;window.changePage=changePage;
 window.genre=genre;window.renderGenres=renderGenres;window.selectGenre=selectGenre;
 window.detail=detail;window.renderDetailEpisodes=renderDetailEpisodes;window.watchButton=watchButton;
 window.resume=resume;window.renderHistory=renderHistory;window.poster=poster;window.card=card;window.grid=grid;
 window.addHistory=addHistory;window.save=save;window.renderWatchlist=renderWatchlist;window.playRemoteEpisode=playRemoteEpisode;
 
+/* Restore clean movie/TV URLs on direct visits and browser Back/Forward. */
+function restoreRoute(){
+ const titleId=routeTitleId();
+ if(titleId){detail(titleId);return}
+ const page=location.hash.slice(1);
+ go(page&&byId(page)?page:'home');
+}
+window.addEventListener('popstate',restoreRoute);
 /* Start only the requested page once; avoid duplicate catalogue requests and mobile lag. */
-go(location.hash.slice(1)||'home');
+restoreRoute();
 })();
 </script>
 
