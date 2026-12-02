@@ -20,8 +20,11 @@
 <div class="field tvOnly hidden"><label for="episodeNumber">Episode number</label><input id="episodeNumber" type="number" min="1" step="1"></div>
 <div class="field"><label for="provider">Provider</label><input id="provider" maxlength="100" placeholder="Your provider / source owner" required></div>
 <div class="field"><label for="sourceName">Server name</label><input id="sourceName" maxlength="120" placeholder="Server 1" required></div>
-<div class="field full"><label for="streamUrl">Direct HTTPS video URL</label><input id="streamUrl" type="url" inputmode="url" placeholder="https://…" required></div>
-<div class="field"><label for="streamType">Stream format</label><select id="streamType"><option value="mp4">MP4</option><option value="hls">HLS (.m3u8)</option></select></div>
+<div class="field full"><label for="embedUrl">Official HTTPS embed URL</label><input id="embedUrl" type="url" inputmode="url" placeholder="https://provider.example/embed/…"><div class="muted small">Enter the provider's official player/embed URL. Do not enter a direct MP4 or HLS file URL.</div></div>
+<div class="field"><label for="embedDomain">Embed domain (hostname)</label><input id="embedDomain" maxlength="253" placeholder="player.provider.example"><div class="muted small">Must exactly match the hostname in the embed URL.</div></div>
+<div class="field"><label for="rightsStatus">Permission status</label><select id="rightsStatus"><option value="pending">Pending review</option><option value="approved">Approved — permission verified</option><option value="rejected">Rejected</option></select></div>
+<div class="field full"><label for="permissionEvidence">Permission evidence / notes</label><textarea id="permissionEvidence" rows="3" placeholder="Paste the provider's written permission, official embedding terms URL, or a precise record of the licence/permission."></textarea></div>
+<div class="field full"><label for="availableCountries">Available countries (optional)</label><input id="availableCountries" placeholder="IN, US, GB (leave blank if unrestricted/unknown)"><div class="muted small">Use ISO 3166-1 alpha-2 country codes separated by commas.</div></div>
 <div class="field">
   <label for="audioLanguage">Audio language</label>
   <select id="audioLanguage">
@@ -65,22 +68,13 @@
 </div>
 <div class="field"><label for="audioLabel">Audio language label</label><input id="audioLabel" maxlength="60" placeholder="English, Hindi Dub"></div>
 <div class="field"><label for="priority">Priority (lower number = preferred)</label><input id="priority" type="number" min="1" step="1" value="1" required></div>
-<div class="field full"><label class="checkbox"><input id="enabled" type="checkbox" checked> Source enabled</label></div>
+<div class="field full"><label class="checkbox"><input id="enabled" type="checkbox"> Source enabled (only approved sources can be enabled)</label></div>
+<div class="field full"><div class="status">New sources are saved as Pending and Disabled. A URL alone does not prove that a provider permits embedding. Verify permission before approving a source.</div></div>
 </div><div class="actions"><button type="submit" id="saveButton">Save source</button><button type="button" id="cancelEdit" class="secondary hidden">Cancel edit</button></div></form></div>
-<!-- Bulk manager: one pipe-delimited source record per line. -->
-<div class="panel" id="bulkPanel"><h2>Bulk add sources</h2><p class="muted small">Paste one source per line. This registers authorised HTTPS video URLs in Supabase; it does not upload video files. Existing single-source and subtitle tools remain available below.</p>
-<div class="field"><label for="bulkInput">Bulk records — 12 fields separated by |</label><textarea id="bulkInput" spellcheck="false" autocapitalize="off" placeholder="TMDB_ID|media_type|season_number|episode_number|provider|source_name|stream_url|stream_type|audio_language|audio_label|priority|enabled"></textarea></div>
-<div class="small muted" style="margin-top:9px">For movies, leave season_number and episode_number blank. For TV, enter both. Use movie or tv, mp4 or hls, and true or false for enabled. Do not put the | character inside a field.</div>
-<div class="code" style="margin-top:10px">Movie example:
-550|movie|||My Licensed Provider|English Main|https://example.com/movie.mp4|mp4|en|English|1|true
-
-TV episode example:
-12345|tv|1|1|My Licensed Provider|Hindi Server|https://example.com/episode.m3u8|hls|hi|Hindi|1|true</div>
-<div class="actions"><button type="button" id="validateBulk" class="secondary">Validate records</button><button type="button" id="importBulk" disabled>Import valid records</button><button type="button" id="clearBulk" class="secondary">Clear</button></div>
-<div id="bulkStatus" class="status hidden" role="status"></div><div id="bulkResults" class="small" style="margin-top:10px"></div></div>
+<div class="panel"><h2>Bulk import temporarily unavailable</h2><p class="muted small">Bulk import is disabled during the switch to permission-verified embedded sources. Add sources individually so each provider's embedding permission can be reviewed.</p></div>
 <div class="panel" id="savedSourcesPanel">
   <div class="row">
-    <h2 style="margin:0">Saved sources</h2>
+        <h2 style="margin:0">Saved sources</h2>
     <button id="refresh" class="secondary" type="button">Refresh</button>
   </div>
 
@@ -175,7 +169,7 @@ function setAudioLanguageCode(code) {
   );
 
   if (knownLanguage) {
-    $('audioLanguage').value = value;
+        $('audioLanguage').value = value;
     $('customAudioLanguage').value = '';
   } else if (value) {
     $('audioLanguage').value = 'other';
@@ -187,7 +181,8 @@ function setAudioLanguageCode(code) {
 
   updateCustomLanguageField();
 }
-function resetForm(){$('sourceForm').reset();$('recordId').value='';$('priority').value='1';$('enabled').checked=true;setAudioLanguageCode('');$('audioLabel').value='';$('formHeading').textContent='Add a source';$('saveButton').textContent='Save source';$('cancelEdit').classList.add('hidden');toggleTv()}
+function resetForm(){$('sourceForm').reset();$('recordId').value='';$('priority').value='1';$('enabled').checked=false;$('rightsStatus').value='pending';$('permissionEvidence').value='';$('availableCountries').value='';setAudioLanguageCode('');$('audioLabel').value='';$('formHeading').textContent='Add an embedded source';$('saveButton').textContent='Save pending source';$('cancelEdit').classList.add('hidden');syncRightsControls();toggleTv()}
+function syncRightsControls(){const approved=$('rightsStatus').value==='approved';if(!approved)$('enabled').checked=false;$('enabled').disabled=!approved;$('enabled').title=approved?'Only enable after verifying permission':'Approve the source and provide evidence before enabling';}
 async function checkAdmin(session){if(!session){showLogin();return}try{const {data,error}=await client.rpc('is_stream_admin');if(error)throw error;if(data!==true){await client.auth.signOut();showLogin();status('loginStatus','This account is not authorised as an A2Zflix administrator.','bad');return}showApp();clearStatus('loginStatus');await loadSources()}catch(e){await client.auth.signOut();showLogin();status('loginStatus','Could not verify administrator access: '+e.message,'bad')}}
 let allSources = [];
 let selectedSourceIds = new Set();
@@ -226,7 +221,11 @@ function getFilteredSources() {
       row.provider,
       row.audio_language,
       row.audio_label,
-      row.stream_url
+      row.stream_url,
+      row.embed_url,
+      row.embed_domain,
+      row.rights_status,
+      row.permission_evidence
     ].join(' ').toLowerCase();
 
     if (search && !searchable.includes(search)) return false;
@@ -268,7 +267,7 @@ function updateLanguageFilter() {
     option.value = language.toLowerCase();
     option.textContent = language;
     filter.appendChild(option);
-  });
+    });
 
   if (
     [...filter.options].some(option => option.value === currentValue)
@@ -303,17 +302,18 @@ function renderSources() {
       `${row.media_type === 'tv'
         ? `Season ${row.season_number}, Episode ${row.episode_number}`
         : 'Movie'} · ` +
-      `${row.stream_type.toUpperCase()} · ` +
-      `${row.audio_label || row.audio_language || 'Audio: Auto'} · ` +
+      `${row.source_mode === 'embed' ? 'EMBED' : (row.stream_type || 'LEGACY').toUpperCase()} · ` +
+      `${row.audio_label || row.audio_language || 'Audio: Provider controlled'} · ` +
       `Priority ${row.priority}`;
 
     const url = document.createElement('div');
     url.className = 'meta';
-    url.textContent = row.stream_url;
+    url.textContent = row.embed_url || row.stream_url || 'No URL recorded';
 
     const pills = document.createElement('div');
     pills.innerHTML =
       `<span class="pill">${escapeText(row.provider)}</span>` +
+      `<span class="pill">${escapeText(row.rights_status || 'legacy')}</span>` +
       `<span class="pill">${row.enabled ? 'Enabled' : 'Disabled'}</span>`;
 
     info.append(title, meta, url, pills);
@@ -447,10 +447,13 @@ $('clearSelection').addEventListener('click', () => {
 
 // Bulk enable
 $('bulkEnable').addEventListener('click', async () => {
-  const ids = [...selectedSourceIds];
-  if (!ids.length) return;
+  const selected = allSources.filter(r => selectedSourceIds.has(String(r.id)));
+  const eligible = selected.filter(r => r.source_mode === 'embed' && r.rights_status === 'approved' && r.embed_url && r.embed_domain && r.permission_evidence);
+  const ids = eligible.map(r => r.id);
+  const skipped = selected.length - eligible.length;
+  if (!ids.length) { status('sourceBulkStatus', 'Nothing enabled. Only approved embedded sources with permission evidence can be enabled.', 'bad'); return; }
 
-  if (!confirm(`Enable ${ids.length} selected source(s)?`)) return;
+  if (!confirm(`Enable ${ids.length} approved source(s)?${skipped ? ` ${skipped} unapproved/legacy source(s) will be skipped.` : ''}`)) return;
 
   $('bulkEnable').disabled = true;
 
@@ -466,7 +469,7 @@ $('bulkEnable').addEventListener('click', async () => {
   }
 
   selectedSourceIds.clear();
-  status('sourceBulkStatus', `${ids.length} source(s) enabled successfully.`, 'good');
+  status('sourceBulkStatus', `${ids.length} approved source(s) enabled. ${skipped} source(s) skipped.`, 'good');
   await loadSources();
 });
 
@@ -522,295 +525,62 @@ $('bulkDelete').addEventListener('click', async () => {
   status('sourceBulkStatus', `${ids.length} source(s) deleted successfully.`, 'good');
   await loadSources();
 });
-function editRow(r){$('recordId').value=r.id;$('tmdbId').value=r.tmdb_id;$('mediaType').value=r.media_type;toggleTv();$('seasonNumber').value=r.season_number??'';$('episodeNumber').value=r.episode_number??'';$('provider').value=r.provider;$('sourceName').value=r.source_name;$('streamUrl').value=r.stream_url;$('streamType').value=r.stream_type;setAudioLanguageCode(r.audio_language);$('audioLabel').value=r.audio_label||'';$('priority').value=r.priority;$('enabled').checked=r.enabled;$('formHeading').textContent='Edit source';$('saveButton').textContent='Update source';$('cancelEdit').classList.remove('hidden');window.scrollTo({top:0,behavior:'smooth'})}
+function editRow(r){$('recordId').value=r.id;$('tmdbId').value=r.tmdb_id;$('mediaType').value=r.media_type;toggleTv();$('seasonNumber').value=r.season_number??'';$('episodeNumber').value=r.episode_number??'';$('provider').value=r.provider||'';$('sourceName').value=r.source_name||'';$('embedUrl').value=r.embed_url||'';$('embedDomain').value=r.embed_domain||'';$('rightsStatus').value=r.rights_status||'pending';$('permissionEvidence').value=r.permission_evidence||'';$('availableCountries').value=Array.isArray(r.available_countries)?r.available_countries.join(', '):'';setAudioLanguageCode(r.audio_language);$('audioLabel').value=r.audio_label||'';$('priority').value=r.priority||1;$('enabled').checked=!!r.enabled;syncRightsControls();$('formHeading').textContent='Edit embedded source';$('saveButton').textContent='Update source';$('cancelEdit').classList.remove('hidden');window.scrollTo({top:0,behavior:'smooth'})}
 let subtitleSourceId=null;
 function resetSubtitleForm(){ $('subtitleForm').reset();$('subtitleId').value='';$('subtitlePriority').value='1';$('subtitleEnabled').checked=true;$('subtitleDefault').checked=false;$('subtitleSave').textContent='Add subtitle' }
 async function manageSubtitles(row){subtitleSourceId=row.id;$('subtitleHeading').textContent='Subtitles · '+row.source_name;$('subtitlePanel').classList.remove('hidden');resetSubtitleForm();await loadSubtitles();$('subtitlePanel').scrollIntoView({behavior:'smooth',block:'start'})}
 async function loadSubtitles(){const box=$('subtitleList');box.innerHTML='<div class="empty">Loading subtitle tracks…</div>';const {data,error}=await client.from('stream_subtitles').select('*').eq('stream_source_id',subtitleSourceId).order('priority',{ascending:true});if(error){box.textContent='Could not load subtitles: '+error.message;return}if(!data.length){box.innerHTML='<div class="empty">No subtitle tracks added yet.</div>';return}box.innerHTML='';data.forEach(r=>{const d=document.createElement('div');d.className='source';const info=document.createElement('div');const b=document.createElement('strong');b.textContent=r.language_label+' ('+r.language_code+')';const m=document.createElement('div');m.className='meta';m.textContent=r.subtitle_url+' · '+(r.enabled?'Enabled':'Disabled')+(r.is_default?' · Default':'');info.append(b,m);const a=document.createElement('div');a.className='actions';a.style.margin='0';const edit=document.createElement('button');edit.className='secondary';edit.type='button';edit.textContent='Edit';edit.onclick=()=>{ $('subtitleId').value=r.id;$('subtitleLanguage').value=r.language_code;$('subtitleLabel').value=r.language_label;$('subtitleUrl').value=r.subtitle_url;$('subtitlePriority').value=r.priority;$('subtitleEnabled').checked=r.enabled;$('subtitleDefault').checked=r.is_default;$('subtitleSave').textContent='Update subtitle';$('subtitlePanel').scrollIntoView({behavior:'smooth',block:'start'})};const del=document.createElement('button');del.className='danger';del.type='button';del.textContent='Delete';del.onclick=async()=>{if(!confirm('Delete this subtitle track?'))return;const q=await client.from('stream_subtitles').delete().eq('id',r.id);if(q.error){status('appStatus','Could not delete subtitle: '+q.error.message,'bad');return}await loadSubtitles()};a.append(edit,del);d.append(info,a);box.append(d)})}
 $('subtitleForm').addEventListener('submit',async e=>{e.preventDefault();const url=$('subtitleUrl').value.trim();if(!/^https:\/\//i.test(url)){status('appStatus','Subtitle URL must start with https://','bad');return}const payload={stream_source_id:subtitleSourceId,language_code:$('subtitleLanguage').value.trim(),language_label:$('subtitleLabel').value.trim(),subtitle_url:url,subtitle_format:'vtt',priority:Number($('subtitlePriority').value)||1,enabled:$('subtitleEnabled').checked,is_default:$('subtitleDefault').checked};if(payload.is_default){const clear=await client.from('stream_subtitles').update({is_default:false}).eq('stream_source_id',subtitleSourceId);if(clear.error){status('appStatus','Could not update default subtitle: '+clear.error.message,'bad');return}}const id=$('subtitleId').value;const q=id?await client.from('stream_subtitles').update(payload).eq('id',id):await client.from('stream_subtitles').insert(payload);if(q.error){status('appStatus','Could not save subtitle: '+q.error.message,'bad');return}status('appStatus',id?'Subtitle updated.':'Subtitle added.','good');resetSubtitleForm();await loadSubtitles()});
 $('subtitleCancel').addEventListener('click',resetSubtitleForm);$('subtitleClose').addEventListener('click',()=>{$('subtitlePanel').classList.add('hidden');subtitleSourceId=null});
-async function setEnabled(r){const {error}=await client.from('stream_sources').update({enabled:!r.enabled}).eq('id',r.id);if(error){status('appStatus','Could not update source: '+error.message,'bad');return}status('appStatus',`Source ${!r.enabled?'enabled':'disabled'}.`,'good');await loadSources()}
+async function setEnabled(r){const next=!r.enabled;if(next&&(r.source_mode!=='embed'||r.rights_status!=='approved'||!r.embed_url||!r.embed_domain||!r.permission_evidence)){status('appStatus','This source cannot be enabled. It must be an embedded source with approved permission evidence and a valid embed URL/domain.','bad');return}const {error}=await client.from('stream_sources').update({enabled:next}).eq('id',r.id);if(error){status('appStatus','Could not update source: '+error.message,'bad');return}status('appStatus',`Source ${next?'enabled':'disabled'}.`,'good');await loadSources()}
 async function deleteRow(r){if(!confirm(`Delete “${r.source_name}”? This cannot be undone.`))return;const {error}=await client.from('stream_sources').delete().eq('id',r.id);if(error){status('appStatus','Could not delete source: '+error.message,'bad');return}status('appStatus','Source deleted.','good');await loadSources()}
 $('mediaType').addEventListener('change',toggleTv);$('cancelEdit').addEventListener('click',resetForm);$('refresh').addEventListener('click',loadSources);
 $('audioLanguage').addEventListener('change', updateCustomLanguageField);
 $('loginForm').addEventListener('submit',async e=>{e.preventDefault();clearStatus('loginStatus');$('loginButton').disabled=true;try{const {data,error}=await client.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});if(error)throw error;await checkAdmin(data.session)}catch(err){status('loginStatus','Sign-in failed: '+err.message,'bad')}finally{$('loginButton').disabled=false}});
 $('signOut').addEventListener('click',async()=>{await client.auth.signOut();showLogin()});
-$('sourceForm').addEventListener('submit',async e=>{e.preventDefault();clearStatus('appStatus');const tv=$('mediaType').value==='tv';const url=$('streamUrl').value.trim();if(!/^https:\/\//i.test(url)){status('appStatus','The stream URL must start with https://','bad');return}const payload={tmdb_id:Number($('tmdbId').value),media_type:$('mediaType').value,audio_language:getAudioLanguageCode(),audio_label:$('audioLabel').value.trim()||null,season_number:tv?Number($('seasonNumber').value):null,episode_number:tv?Number($('episodeNumber').value):null,provider:$('provider').value.trim(),source_name:$('sourceName').value.trim(),stream_url:url,stream_type:$('streamType').value,enabled:$('enabled').checked,priority:Number($('priority').value)};if(!payload.tmdb_id||!payload.provider||!payload.source_name||!payload.priority||(tv&&(!payload.season_number||!payload.episode_number))){status('appStatus','Please complete all required fields with valid numbers.','bad');return}$('saveButton').disabled=true;try{let result;if($('recordId').value){result=await client.from('stream_sources').update(payload).eq('id',$('recordId').value)}else{result=await client.from('stream_sources').insert(payload)}if(result.error)throw result.error;status('appStatus',$('recordId').value?'Source updated successfully.':'Source added successfully.','good');resetForm();await loadSources()}catch(err){status('appStatus','Could not save source: '+err.message,'bad')}finally{$('saveButton').disabled=false}});
-
-// Bulk import with batch and database duplicate protection.
-let validatedBulkRows = [];
-
-function bulkKey(r) {
-  return [
-    r.tmdb_id,
-    r.media_type,
-    r.season_number ?? '',
-    r.episode_number ?? '',
-    String(r.stream_url || '').trim(),
-    String(r.audio_language || '').trim().toLowerCase()
-  ].join('|');
-}
-
-function parseBulkLine(line, lineNumber) {
-  const f = line.split('|').map(v => v.trim());
-
-  if (f.length !== 12) {
-    return { error: `Line ${lineNumber}: expected 12 fields, found ${f.length}.` };
-  }
-
-  const [tmdb, media, season, episode, provider, name, url, format, lang, label, priority, enabled] = f;
-  const n = Number(tmdb);
-  const p = Number(priority);
-  const s = season ? Number(season) : null;
-  const ep = episode ? Number(episode) : null;
-  const errors = [];
-
-  if (!Number.isInteger(n) || n < 1) errors.push('TMDB ID must be a positive whole number');
-  if (!['movie', 'tv'].includes(media)) errors.push('media_type must be movie or tv');
-
-  if (media === 'tv' && (!Number.isInteger(s) || s < 1 || !Number.isInteger(ep) || ep < 1)) {
-    errors.push('TV records need positive season and episode numbers');
-  }
-
-  if (media === 'movie' && (season || episode)) {
-    errors.push('Movie records must leave season and episode blank');
-  }
-
-  if (!provider) errors.push('provider is required');
-  if (!name) errors.push('source_name is required');
-
-  try {
-    if (new URL(url).protocol !== 'https:') errors.push('stream_url must use HTTPS');
-  } catch (_) {
-    errors.push('stream_url must be a valid HTTPS URL');
-  }
-
-  if (!['mp4', 'hls'].includes(format)) errors.push('stream_type must be mp4 or hls');
-  if (!Number.isInteger(p) || p < 1) errors.push('priority must be a positive whole number');
-  if (!['true', 'false'].includes(enabled.toLowerCase())) errors.push('enabled must be true or false');
-  if (lang.length > 12 || label.length > 60) errors.push('audio language fields are too long');
-
-  if (errors.length) {
-    return { error: `Line ${lineNumber}: ${errors.join('; ')}.` };
-  }
-
-  return {
-    row: {
-      tmdb_id: n,
-      media_type: media,
-      season_number: media === 'tv' ? s : null,
-      episode_number: media === 'tv' ? ep : null,
-      provider,
-      source_name: name,
-      stream_url: url,
-      stream_type: format,
-      audio_language: lang || null,
-      audio_label: label || null,
-      priority: p,
-      enabled: enabled.toLowerCase() === 'true'
-    },
-    lineNumber
+$('sourceForm').addEventListener('submit',async e=>{
+  e.preventDefault();
+  clearStatus('appStatus');
+  const tv=$('mediaType').value==='tv';
+  const embedUrl=$('embedUrl').value.trim();
+  const rightsStatus=$('rightsStatus').value;
+  const evidence=$('permissionEvidence').value.trim();
+  let parsedUrl;
+  try { parsedUrl=new URL(embedUrl); } catch (_) { status('appStatus','Enter a valid official embed URL.','bad'); return; }
+  if(parsedUrl.protocol!=='https:'){status('appStatus','The embed URL must use HTTPS.','bad');return;}
+  const hostname=parsedUrl.hostname.toLowerCase();
+  const suppliedDomain=$('embedDomain').value.trim().toLowerCase().replace(/^https?:\/\//,'').replace(/\/$/,'');
+  if(!suppliedDomain||suppliedDomain!==hostname){status('appStatus',`Embed domain must exactly match the URL hostname: ${hostname}`,'bad');return;}
+  if(rightsStatus==='approved'&&!evidence){status('appStatus','Permission evidence is required before approval.','bad');return;}
+  if(rightsStatus!=='approved'&&$('enabled').checked){status('appStatus','Pending or rejected sources must remain disabled.','bad');return;}
+  const countries=[...new Set($('availableCountries').value.split(',').map(x=>x.trim().toUpperCase()).filter(Boolean))];
+  if(countries.some(c=>!/^[A-Z]{2}$/.test(c))){status('appStatus','Country availability must use two-letter country codes, e.g. IN, US, GB.','bad');return;}
+  const payload={
+    tmdb_id:Number($('tmdbId').value),media_type:$('mediaType').value,
+    season_number:tv?Number($('seasonNumber').value):null,
+    episode_number:tv?Number($('episodeNumber').value):null,
+    provider:$('provider').value.trim(),source_name:$('sourceName').value.trim(),
+    source_mode:'embed',embed_url:embedUrl,embed_domain:hostname,
+    rights_status:rightsStatus,permission_evidence:evidence||null,
+    available_countries:countries,audio_language:getAudioLanguageCode(),
+    audio_label:$('audioLabel').value.trim()||null,priority:Number($('priority').value),
+    enabled:rightsStatus==='approved'&&$('enabled').checked,
+    stream_url:null,stream_type:null
   };
-}
-
-async function getExistingBulkKeys(rows) {
-  const ids = [...new Set(rows.map(r => r.tmdb_id))];
-
-  if (!ids.length) return new Set();
-
-  const { data, error } = await client
-    .from('stream_sources')
-    .select('tmdb_id,media_type,season_number,episode_number,stream_url,audio_language')
-    .in('tmdb_id', ids);
-
-  if (error) throw error;
-
-  return new Set((data || []).map(bulkKey));
-}
-
-async function validateBulk() {
-  clearStatus('bulkStatus');
-  $('bulkResults').textContent = '';
-  validatedBulkRows = [];
-  $('importBulk').disabled = true;
-
-  const lines = $('bulkInput').value.split(/\r?\n/);
-  const parsedRows = [];
-  const errors = [];
-  let invalidCount = 0;
-
-  lines.forEach((originalLine, index) => {
-    const line = originalLine.trim();
-
-    if (!line || line.startsWith('#')) return;
-
-    const parsed = parseBulkLine(line, index + 1);
-
-    if (parsed.error) {
-      invalidCount++;
-      errors.push(parsed.error);
-    } else {
-      parsedRows.push(parsed);
-        }
-  });
-
-  if (!parsedRows.length && !errors.length) {
-    status('bulkStatus', 'Paste at least one record first.', 'bad');
-    return;
-  }
-
-  let existingKeys;
-
-  try {
-    status('bulkStatus', 'Checking existing Supabase records…');
-    existingKeys = await getExistingBulkKeys(parsedRows.map(x => x.row));
-  } catch (err) {
-    status('bulkStatus', 'Could not check existing records. Nothing has been imported: ' + err.message, 'bad');
-    return;
-  }
-
-  const batchKeys = new Set();
-  const accepted = [];
-  let batchDuplicates = 0;
-  let databaseDuplicates = 0;
-
-  parsedRows.forEach(item => {
-    const key = bulkKey(item.row);
-
-    if (batchKeys.has(key)) {
-      batchDuplicates++;
-      errors.push(`Line ${item.lineNumber}: duplicate of an earlier line in this batch.`);
-      return;
-    }
-
-    batchKeys.add(key);
-
-    if (existingKeys.has(key)) {
-      databaseDuplicates++;
-      errors.push(`Line ${item.lineNumber}: this source already exists in Supabase.`);
-      return;
-    }
-
-    accepted.push({
-      row: item.row,
-      lineNumber: item.lineNumber
-    });
-  });
-
-  validatedBulkRows = accepted;
-
-  const duplicateCount = batchDuplicates + databaseDuplicates;
-
-  const summary =
-    `${accepted.length} new record(s) ready, ` +
-    `${invalidCount} invalid line(s), ` +
-    `${duplicateCount} duplicate line(s).`;
-
-  status('bulkStatus', summary, accepted.length ? 'good' : 'bad');
-
-  $('bulkResults').textContent = errors.length
-    ? errors.join('\n') + '\n\n'
-    : '';
-
-  $('bulkResults').textContent += accepted.length
-    ? 'Only new, valid records will be imported. Review the results before importing.'
-    : 'There are no new records ready to import.';
-
-  $('importBulk').disabled = accepted.length === 0;
-}
-
-$('validateBulk').addEventListener('click', validateBulk);
-
-$('bulkInput').addEventListener('input', () => {
-  validatedBulkRows = [];
-  $('importBulk').disabled = true;
-  clearStatus('bulkStatus');
-  $('bulkResults').textContent = '';
+  if(!payload.tmdb_id||!payload.provider||!payload.source_name||!Number.isInteger(payload.priority)||payload.priority<1||(tv&&(!Number.isInteger(payload.season_number)||payload.season_number<1||!Number.isInteger(payload.episode_number)||payload.episode_number<1))){status('appStatus','Please complete all required fields with valid numbers.','bad');return;}
+  $('saveButton').disabled=true;
+  try{
+    const editing=!!$('recordId').value;
+    const result=editing?await client.from('stream_sources').update(payload).eq('id',$('recordId').value):await client.from('stream_sources').insert(payload);
+    if(result.error)throw result.error;
+    status('appStatus',editing?'Embedded source updated.':'Embedded source saved. It is pending and disabled unless you explicitly approved it.','good');
+    resetForm();await loadSources();
+  }catch(err){status('appStatus','Could not save source: '+err.message,'bad');}
+  finally{$('saveButton').disabled=false;}
 });
+$('rightsStatus').addEventListener('change',syncRightsControls);
 
-$('clearBulk').addEventListener('click', () => {
-  $('bulkInput').value = '';
-  $('bulkResults').textContent = '';
-  clearStatus('bulkStatus');
-  validatedBulkRows = [];
-  $('importBulk').disabled = true;
-});
-
-$('importBulk').addEventListener('click', async () => {
-  if (!validatedBulkRows.length) return;
-
-  if (!confirm(
-    `Import ${validatedBulkRows.length} new source record(s) into Supabase?`
-  )) return;
-
-  const rows = [...validatedBulkRows];
-
-  $('importBulk').disabled = true;
-  $('validateBulk').disabled = true;
-  $('clearBulk').disabled = true;
-
-  let saved = 0;
-  let skipped = 0;
-  let failed = 0;
-  const results = [];
-
-  try {
-    // Check the database again immediately before importing.
-    const existingKeys = await getExistingBulkKeys(rows.map(x => x.row));
-
-    for (const item of rows) {
-      const row = item.row;
-      const key = bulkKey(row);
-
-      if (existingKeys.has(key)) {
-        skipped++;
-        results.push(`Line ${item.lineNumber}: SKIPPED — duplicate already exists.`);
-        continue;
-      }
-
-      const { error } = await client
-        .from('stream_sources')
-        .insert(row);
-
-      if (error) {
-        failed++;
-        results.push(`Line ${item.lineNumber}: FAILED — ${error.message}`);
-      } else {
-        saved++;
-        existingKeys.add(key);
-        results.push(
-          `Line ${item.lineNumber}: SAVED — TMDB ${row.tmdb_id} · ` +
-          `${row.media_type} · ${row.audio_label || row.audio_language || 'Audio unspecified'}`
-        );
-      }
-
-      $('bulkResults').textContent = results.join('\n');
-      status(
-        'bulkStatus',
-        `Import running: ${saved + skipped + failed} of ${rows.length} processed.`
-      );
-    }
-
-    status(
-      'bulkStatus',
-      `Import finished: ${saved} saved, ${skipped} duplicates skipped, ${failed} failed.`,
-      failed === 0 ? 'good' : 'bad'
-    );
-
-  } catch (err) {
-    status('bulkStatus', 'Import stopped because the duplicate check failed: ' + err.message, 'bad');
-  }
-
-  validatedBulkRows = [];
-  $('validateBulk').disabled = false;
-  $('clearBulk').disabled = false;
-  $('importBulk').disabled = true;
-
-  $('bulkResults').textContent = results.join('\n') || 'No records were imported.';
-
-  await loadSources();
-});
-client.auth.getSession().then(({data})=>checkAdmin(data.session));client.auth.onAuthStateChange((_event,session)=>{if(!session)showLogin()});toggleTv();updateCustomLanguageField();
+client.auth.getSession().then(({data})=>checkAdmin(data.session));client.auth.onAuthStateChange((_event,session)=>{if(!session)showLogin()});toggleTv();updateCustomLanguageField();syncRightsControls();
 })();
 </script>
 </body></html>
