@@ -75,7 +75,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;border-top:1px solid 
  <div class="drawer-feature"><button onclick="genre('Adventure')">Adventure</button><button onclick="genre('Drama')">Drama</button><button onclick="genre('Animation')">Animation</button><button onclick="genre('Comedy')">Comedy</button></div>
 </aside>
 <main>
-<section class="page active" id="home">
+ <section class="page active" id="home">
  <div class="hero"><div class="hero-content"><div class="eyebrow">YOUR SCREEN. YOUR STORY.</div><h1>Discover your next favourite story.</h1><p>Explore movies and series, save titles to your watchlist and continue where you left off.</p><div class="hero-buttons"><button class="btn" onclick="detail('bbb')">▶ Watch demo</button><button class="btn secondary" onclick="go('movies')">Explore catalogue</button></div></div></div>
  <div class="head"><div><h2>Trending on A2Zflix</h2><div class="muted">Explore movies and TV shows</div></div><a class="link" href="#trending">View all →</a></div><div class="grid" id="trendingGrid"></div>
  <div class="head"><h2>Popular Movies</h2><a class="link" href="#movies">See all →</a></div><div class="grid" id="homeMovies"></div>
@@ -188,7 +188,7 @@ let a=data.filter(x=>x.type===type&&(g==='all'||x.genre===g)&&(y==='all'||String
 if(s==='az')a.sort((x,y)=>x.title.localeCompare(y.title));else if(s==='old')a.sort((x,y)=>x.year-y.year);else a.sort((x,y)=>y.year-x.year);
 return a;
 }
-function filterList(type){
+ function filterList(type){
 let a=filtered(type),page=pageState[type],pages=Math.max(1,Math.ceil(a.length/PAGE_SIZE));if(page>pages)page=pageState[type]=pages;
 grid(type==='movie'?'movieGrid':'tvGrid',a.slice((page-1)*PAGE_SIZE,page*PAGE_SIZE),'No titles match these filters.');
 let id=type==='movie'?'moviePagination':'tvPagination';
@@ -300,8 +300,8 @@ else if(video.canPlayType('application/vnd.apple.mpegurl')){
  video.addEventListener('loadedmetadata',async function once(){video.removeEventListener('loadedmetadata',once);await attachSubtitles();captions();ready()});
 }
 else $('playerInfo').textContent='This browser cannot play HLS. Use a browser with HLS.js support.';
-}
-function chooseServer(i){if(!availableSources()[i]||availableSources()[i].enabled===false)return;server=i;renderServers();load(false)}
+ }
+ function chooseServer(i){if(!availableSources()[i]||availableSources()[i].enabled===false)return;server=i;renderServers();load(false)}
 $('audioTrack').addEventListener('change',e=>{const v=e.target.value;if(v.startsWith('hls:')&&hls){hls.audioTrack=Number(v.split(':')[1]);return}if(v.startsWith('lang:')){selectedAudioLanguage=v.slice(5);server=0;renderServers();load(false)}showPlayerUI()});
 function episode(i){let eps=allEpisodes(item);if(!eps.length||i===ep||i<0||i>=eps.length)return;save(false);ep=i;server=0;selectedAudioLanguage='auto';lastSaveSecond=-1;renderEpisodes();renderAudioOptions();renderServers();load(false)}
 function fmt(s){if(!Number.isFinite(s))return'0:00';let h=Math.floor(s/3600),m=Math.floor(s%3600/60),z=Math.floor(s%60);return h?`${h}:${String(m).padStart(2,'0')}:${String(z).padStart(2,'0')}`:`${m}:${String(z).padStart(2,'0')}`}
@@ -341,7 +341,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')toggleDrawer(false);
 document.addEventListener('fullscreenchange',()=>{if($('player').classList.contains('active'))showPlayerUI()});document.addEventListener('webkitfullscreenchange',()=>{if($('player').classList.contains('active'))showPlayerUI()});
 window.addEventListener('beforeunload',()=>{save(false);addHistory()});
 window.addEventListener('hashchange',()=>{let p=location.hash.slice(1);if(p&&$(''+p)&&!['detail','player'].includes(p))go(p)});
-home();filterList('movie');filterList('tv');go(location.hash.slice(1)||'home');
+// Startup is handled by the A2Zflix integration layer below.
 </script>
 
 <script>
@@ -615,6 +615,19 @@ async function detail(id){
  }
  if(!entry)return;
  item=entry;season=0;ep=0;
+ // Show the detail page immediately. Network metadata and source checks fill it in afterward.
+ byId('crumb').textContent=entry.title||'Loading title…';
+ byId('detailTitle').textContent=entry.title||'Loading title…';
+ byId('detailType').textContent=entry.type==='tv'?'TV SERIES':'MOVIE';
+ byId('description').textContent='Loading title information…';
+ byId('detailBadges').innerHTML='<span class="badge">Checking catalogue…</span>';
+ byId('detailFacts').innerHTML='<div class="muted">Loading title details…</div>';
+ byId('detailEpisodePanel').hidden=true;
+ byId('castPanel').hidden=true;
+ byId('watchNow').disabled=true;
+ byId('watchNow').textContent='Checking approved sources…';
+ byId('related').innerHTML='<div class="empty">Loading recommendations…</div>';
+ go('detail');
  if(entry.remote){
   try{
    const type=entry.type,tid=entry.tmdbId;
@@ -688,7 +701,6 @@ async function detail(id){
  byId('castPanel').hidden=!cast.length;
  byId('castList').innerHTML=cast.map(person=>`<div class="cast-person"><div class="cast-avatar">${person.profile?`<img src="${person.profile}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:50%">`:safeText((person.name||'?').slice(0,1))}</div><b>${safeText(person.name)}</b><small>${safeText(person.role||'Cast')}</small></div>`).join('');
  grid('related',item.similarItems||data.filter(x=>x.id!==id).slice(0,4));
- go('detail');
 }
 
 async function renderDetailEpisodes(){
@@ -838,6 +850,17 @@ byId('genreYear').addEventListener('change',()=>{genrePage=1;loadGenreResults()}
 byId('genreSort').addEventListener('change',()=>{genrePage=1;loadGenreResults()});
 
 populateFilters();
+// Remove the old demo season listener and attach the remote TMDB episode loader.
+const oldSeasonSelect=byId('seasonSelect');
+if(oldSeasonSelect){
+ const freshSeasonSelect=oldSeasonSelect.cloneNode(true);
+ oldSeasonSelect.parentNode.replaceChild(freshSeasonSelect,oldSeasonSelect);
+ freshSeasonSelect.addEventListener('change',()=>{
+  season=Number(freshSeasonSelect.value)||0;
+  ep=0;
+  renderDetailEpisodes();
+ });
+}
 
 /* Switch the public player to permission-verified provider embeds only. */
 // Remove legacy demo MP4/HLS records so they cannot bypass the new embed-only policy.
@@ -915,7 +938,7 @@ function loadApprovedEmbed(){
  byId('playerInfo').textContent='Opening the provider’s embedded player. Playback, captions, audio tracks, quality and fullscreen are controlled by the provider.'+countries;
 }
 
- window.destroy=destroyEmbedPlayer;
+window.destroy=destroyEmbedPlayer;
 window.load=function(){loadApprovedEmbed()};
 window.openPlayer=function(id,index){
  const entry=data.find(x=>x.id===id);if(!entry)return;
@@ -946,10 +969,7 @@ window.detail=detail;window.renderDetailEpisodes=renderDetailEpisodes;window.wat
 window.resume=resume;window.renderHistory=renderHistory;window.poster=poster;window.card=card;window.grid=grid;
 window.addHistory=addHistory;window.save=save;window.renderWatchlist=renderWatchlist;window.playRemoteEpisode=playRemoteEpisode;
 
-/* The original script has already rendered the local demo. Refresh the UI from the Worker. */
-home();
-filterList('movie');
-filterList('tv');
+/* Start only the requested page once; avoid duplicate catalogue requests and mobile lag. */
 go(location.hash.slice(1)||'home');
 })();
 </script>
