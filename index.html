@@ -188,8 +188,8 @@ let a=data.filter(x=>x.type===type&&(g==='all'||x.genre===g)&&(y==='all'||String
 if(s==='az')a.sort((x,y)=>x.title.localeCompare(y.title));else if(s==='old')a.sort((x,y)=>x.year-y.year);else a.sort((x,y)=>y.year-x.year);
 return a;
 }
- function filterList(type){
-let a=filtered(type),page=pageState[type],pages=Math.max(1,Math.ceil(a.length/PAGE_SIZE));if(page>pages)page=pageState[type]=pages;
+function filterList(type){
+ let a=filtered(type),page=pageState[type],pages=Math.max(1,Math.ceil(a.length/PAGE_SIZE));if(page>pages)page=pageState[type]=pages;
 grid(type==='movie'?'movieGrid':'tvGrid',a.slice((page-1)*PAGE_SIZE,page*PAGE_SIZE),'No titles match these filters.');
 let id=type==='movie'?'moviePagination':'tvPagination';
 $(id).innerHTML=`<button class="btn dark" onclick="changePage('${type}',-1)" ${page===1?'disabled':''}>‹ &nbsp; Previous</button><span class="page-number">Page ${page} of ${pages}</span><button class="btn" onclick="changePage('${type}',1)" ${page===pages?'disabled':''}>Next &nbsp; ›</button>`;
@@ -300,7 +300,7 @@ else if(video.canPlayType('application/vnd.apple.mpegurl')){
  video.addEventListener('loadedmetadata',async function once(){video.removeEventListener('loadedmetadata',once);await attachSubtitles();captions();ready()});
 }
 else $('playerInfo').textContent='This browser cannot play HLS. Use a browser with HLS.js support.';
- }
+}
  function chooseServer(i){if(!availableSources()[i]||availableSources()[i].enabled===false)return;server=i;renderServers();load(false)}
 $('audioTrack').addEventListener('change',e=>{const v=e.target.value;if(v.startsWith('hls:')&&hls){hls.audioTrack=Number(v.split(':')[1]);return}if(v.startsWith('lang:')){selectedAudioLanguage=v.slice(5);server=0;renderServers();load(false)}showPlayerUI()});
 function episode(i){let eps=allEpisodes(item);if(!eps.length||i===ep||i<0||i>=eps.length)return;save(false);ep=i;server=0;selectedAudioLanguage='auto';lastSaveSecond=-1;renderEpisodes();renderAudioOptions();renderServers();load(false)}
@@ -473,7 +473,7 @@ function poster(x){
  return `<div class="poster ${x.posterUrl?'tmdb-poster':''}" style="${bg}"><small>${safeText(x.kicker||x.genre||'A2ZFLIX')}</small><span class="hd">HD</span><strong>${safeText(x.title)}</strong></div>`;
 }
 function card(x){
- return `<article class="card" onclick="detail('${safeText(x.id)}')">${poster(x)}<div class="title">${safeText(x.title)}</div><div class="meta">${safeText(x.year)}<span class="tag">${x.type==='tv'?'TV Show':'Movie'}</span>${x.rating&&x.rating!=='—'?' · ★ '+safeText(x.rating):''}</div></article>`;
+ return `<article class="card" onclick="window.a2zflix.openDetail('${safeText(x.id)}')">${poster(x)}<div class="title">${safeText(x.title)}</div><div class="meta">${safeText(x.year)}<span class="tag">${x.type==='tv'?'TV Show':'Movie'}</span>${x.rating&&x.rating!=='—'?' · ★ '+safeText(x.rating):''}</div></article>`;
 }
 function grid(id,items,message){
  const el=byId(id);if(!el)return;
@@ -613,7 +613,13 @@ async function detail(id){
  if(!entry&&String(id).startsWith('tmdb_')){
   try{entry=await getRemote(id)}catch(error){toast('Could not load title details: '+error.message);return}
  }
- if(!entry)return;
+ if(!entry){
+  go('search');
+  const message='This title could not be opened. Return to search and select it again.';
+  showLoading('searchGrid',message);
+  toast(message);
+  return;
+ }
  item=entry;season=0;ep=0;
  // Show the detail page immediately. Network metadata and source checks fill it in afterward.
  byId('crumb').textContent=entry.title||'Loading title…';
@@ -631,11 +637,15 @@ async function detail(id){
  if(entry.remote){
   try{
    const type=entry.type,tid=entry.tmdbId;
-   const [details,credits,similar]=await Promise.all([
-    request(type+'/'+tid+'?append_to_response=videos'),
-    request(type+'/'+tid+'/credits'),
-    request(type+'/'+tid+'/similar')
-   ]);
+   // Fetch the title, cast, trailer and similar titles in one TMDB request.
+   // For movies, fetch approved stream records in parallel rather than afterward.
+   const detailPromise=request(type+'/'+tid+'?append_to_response=videos,credits,similar');
+   const sourcePromise=type==='movie'
+    ?getAuthorisedSources({tmdbId:tid,mediaType:'movie'})
+    :Promise.resolve(null);
+   const [details,movieSources]=await Promise.all([detailPromise,sourcePromise]);
+   const credits=details.credits||{};
+   const similar=details.similar||{};
    if(requestId!==activeDetailRequest)return;
    item=Object.assign(entry,normalise(details,type),{
     cast:(credits.cast||[]).slice(0,14).map(person=>({name:person.name,role:person.character||'Cast',profile:imageUrl(person.profile_path,'w185')})),
@@ -650,7 +660,7 @@ async function detail(id){
     item.seasonMeta=(details.seasons||[]).filter(season=>season.season_number>=0);
     item.seasons=item.seasonMeta.map(()=>[]);
    }else{
-    item.sources=await getAuthorisedSources({tmdbId:tid,mediaType:'movie'});
+    item.sources=movieSources||[];
    }
   }catch(error){toast('Some catalogue details or authorised sources could not be loaded. '+error.message)}
  }
@@ -891,7 +901,7 @@ function renderEmbedLanguageOptions(){
  select.value=selectedAudioLanguage;
  select.disabled=languages.length===1;
  bar.hidden=false;
-}
+ }
 
 function destroyEmbedPlayer(){
  clearTimeout(hideTimer);
@@ -963,6 +973,7 @@ byId('embedLanguageSelect').addEventListener('change',event=>{
 
 
 /* Expose replacements for the original inline handlers and existing player callbacks. */
+window.a2zflix=window.a2zflix||{};window.a2zflix.openDetail=detail;
 window.go=go;window.home=home;window.filterList=filterList;window.changePage=changePage;
 window.genre=genre;window.renderGenres=renderGenres;window.selectGenre=selectGenre;
 window.detail=detail;window.renderDetailEpisodes=renderDetailEpisodes;window.watchButton=watchButton;
