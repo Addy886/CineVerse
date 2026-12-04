@@ -48,6 +48,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;border-top:1px solid 
 .site-footer{padding:25px 15px 105px;text-align:center;color:var(--muted);font-size:12px;border-top:1px solid var(--line);margin-top:40px}
 .tmdb-credit{display:flex;align-items:center;justify-content:center;gap:13px;flex-wrap:wrap;margin-top:14px}
 .tmdb-credit img{width:105px;height:auto;max-width:30vw}
+.footer-links{display:flex;justify-content:center;gap:18px;flex-wrap:wrap;margin:0 0 15px}.footer-links a{color:#b8a5ff;font-weight:750}.footer-links a:hover{text-decoration:underline}
 .poster.tmdb-poster{background-size:cover;background-position:center}
 .detail-hero.tmdb-backdrop{background-size:cover;background-position:center}
 .detail-poster.tmdb-poster{background-size:cover;background-position:center}
@@ -145,6 +146,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;border-top:1px solid 
 </section>
 </main>
 <footer class="site-footer">
+ <nav class="footer-links" aria-label="Footer"><a href="/about.html">About A2Zflix</a></nav>
  <div>A2Zflix · Independent entertainment discovery platform · Use only video content you own or are authorised to distribute.</div>
  <div class="tmdb-credit"><img src="https://www.themoviedb.org/assets/2/v4/logos/longer-wordmark-blue.svg" alt="TMDB"><span>This product uses the TMDB API but is not endorsed or certified by TMDB.</span></div>
 </footer>
@@ -449,7 +451,7 @@ function genreLabel(type,ids){
  const source=type==='tv'?TV_GENRES:MOVIE_GENRES;
  return (ids||[]).map(id=>(source.find(g=>g[0]===Number(id))||[])[1]).filter(Boolean);
 }
-function normalise(raw,type){
+ function normalise(raw,type){
  const mediaType=type||raw.media_type||(raw.first_air_date?'tv':'movie');
  const release=raw.release_date||raw.first_air_date||'';
  const genres=raw.genres?.map(g=>g.name)||genreLabel(mediaType,raw.genre_ids);
@@ -582,7 +584,7 @@ async function loadTrending(){
  catch(error){showLoading('trendingPageGrid','Unable to load trending titles. '+error.message)}
 }
 async function loadNew(){
-  showLoading('newGrid','Loading new releases…');
+ showLoading('newGrid','Loading new releases…');
  try{const result=await request('movie/now_playing');grid('newGrid',upsertResults(result.results||[],'movie'));}
  catch(error){showLoading('newGrid','Unable to load new releases. '+error.message)}
 }
