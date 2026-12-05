@@ -146,7 +146,13 @@ footer{text-align:center;color:var(--muted);font-size:12px;border-top:1px solid 
 </section>
 </main>
 <footer class="site-footer">
- <nav class="footer-links" aria-label="Footer"><a href="/about.html">About A2Zflix</a></nav>
+ <nav class="footer-links" aria-label="Footer">
+  <a href="/about.html">About A2Zflix</a>
+  <a href="/contact.html">Contact Us</a>
+  <a href="/privacy-policy.html">Privacy Policy</a>
+  <a href="/terms-of-use.html">Terms of Use</a>
+  <a href="/copyright-policy.html">Copyright Policy</a>
+ </nav>
  <div>A2Zflix · Independent entertainment discovery platform · Use only video content you own or are authorised to distribute.</div>
  <div class="tmdb-credit"><img src="https://www.themoviedb.org/assets/2/v4/logos/longer-wordmark-blue.svg" alt="TMDB"><span>This product uses the TMDB API but is not endorsed or certified by TMDB.</span></div>
 </footer>
@@ -199,13 +205,13 @@ $('continueCount').textContent=items.length+' titles saved locally';
 $('continueGrid').innerHTML=items.length?items.sort((a,b)=>(b.p.updated||0)-(a.p.updated||0)).map(v=>`<article class="card" onclick="resume('${v.x.id}',${v.p.ep||0})">${poster(v.x)}<div class="title">${esc(v.x.title)}</div><div class="meta">${fmt(v.p.time)} watched</div></article>`).join(''):'<div class="empty">Your progress will appear here after you play a video.</div>';
 }
 function filtered(type){
- let g=$(type==='movie'?'mGenre':'tGenre').value,y=$(type==='movie'?'mYear':'tYear').value,s=$(type==='movie'?'mSort':'tSort').value;
+let g=$(type==='movie'?'mGenre':'tGenre').value,y=$(type==='movie'?'mYear':'tYear').value,s=$(type==='movie'?'mSort':'tSort').value;
 let a=data.filter(x=>x.type===type&&(g==='all'||x.genre===g)&&(y==='all'||String(x.year)===y));
 if(s==='az')a.sort((x,y)=>x.title.localeCompare(y.title));else if(s==='old')a.sort((x,y)=>x.year-y.year);else a.sort((x,y)=>y.year-x.year);
 return a;
 }
 function filterList(type){
-let a=filtered(type),page=pageState[type],pages=Math.max(1,Math.ceil(a.length/PAGE_SIZE));if(page>pages)page=pageState[type]=pages;
+ let a=filtered(type),page=pageState[type],pages=Math.max(1,Math.ceil(a.length/PAGE_SIZE));if(page>pages)page=pageState[type]=pages;
 grid(type==='movie'?'movieGrid':'tvGrid',a.slice((page-1)*PAGE_SIZE,page*PAGE_SIZE),'No titles match these filters.');
 let id=type==='movie'?'moviePagination':'tvPagination';
 $(id).innerHTML=`<button class="btn dark" onclick="changePage('${type}',-1)" ${page===1?'disabled':''}>‹ &nbsp; Previous</button><span class="page-number">Page ${page} of ${pages}</span><button class="btn" onclick="changePage('${type}',1)" ${page===pages?'disabled':''}>Next &nbsp; ›</button>`;
@@ -317,7 +323,7 @@ else if(video.canPlayType('application/vnd.apple.mpegurl')){
 }
 else $('playerInfo').textContent='This browser cannot play HLS. Use a browser with HLS.js support.';
 }
- function chooseServer(i){if(!availableSources()[i]||availableSources()[i].enabled===false)return;server=i;renderServers();load(false)}
+function chooseServer(i){if(!availableSources()[i]||availableSources()[i].enabled===false)return;server=i;renderServers();load(false)}
 $('audioTrack').addEventListener('change',e=>{const v=e.target.value;if(v.startsWith('hls:')&&hls){hls.audioTrack=Number(v.split(':')[1]);return}if(v.startsWith('lang:')){selectedAudioLanguage=v.slice(5);server=0;renderServers();load(false)}showPlayerUI()});
 function episode(i){let eps=allEpisodes(item);if(!eps.length||i===ep||i<0||i>=eps.length)return;save(false);ep=i;server=0;selectedAudioLanguage='auto';lastSaveSecond=-1;renderEpisodes();renderAudioOptions();renderServers();load(false)}
 function fmt(s){if(!Number.isFinite(s))return'0:00';let h=Math.floor(s/3600),m=Math.floor(s%3600/60),z=Math.floor(s%60);return h?`${h}:${String(m).padStart(2,'0')}:${String(z).padStart(2,'0')}`:`${m}:${String(z).padStart(2,'0')}`}
@@ -451,7 +457,7 @@ function genreLabel(type,ids){
  const source=type==='tv'?TV_GENRES:MOVIE_GENRES;
  return (ids||[]).map(id=>(source.find(g=>g[0]===Number(id))||[])[1]).filter(Boolean);
 }
- function normalise(raw,type){
+function normalise(raw,type){
  const mediaType=type||raw.media_type||(raw.first_air_date?'tv':'movie');
  const release=raw.release_date||raw.first_air_date||'';
  const genres=raw.genres?.map(g=>g.name)||genreLabel(mediaType,raw.genre_ids);
@@ -473,7 +479,7 @@ function genreLabel(type,ids){
   releaseDate:release,raw
  };
 }
-function upsertResults(results,type){
+ function upsertResults(results,type){
  const mapped=(results||[]).map(raw=>normalise(raw,type));
  mapped.forEach(entry=>{
   const index=data.findIndex(existing=>existing.id===entry.id);
@@ -631,7 +637,7 @@ async function getRemote(id){
  const raw=await request(match[1]+'/'+match[2]);
  const entry=normalise(raw,match[1]);data.push(entry);return entry;
 }
-function updateSeoForTitle(entry){
+ function updateSeoForTitle(entry){
  const base='https://cineverse-534.pages.dev';
  const canonical=base+titlePath(entry);
  const kind=entry.type==='tv'?'TV Series':'Movie';
@@ -849,7 +855,7 @@ function renderGenres(){
  }
  async function loadGenreResults(){
  const type=activeGenreType;
-  const year=byId('genreYear').value||'all';
+ const year=byId('genreYear').value||'all';
  const sort=byId('genreSort').value||'new';
  showLoading('genreGrid','Loading genre results…');
  try{
@@ -938,7 +944,7 @@ if(oldSearch){const replacement=oldSearch.cloneNode(true);oldSearch.parentNode.r
 byId('genreMedia').addEventListener('change',event=>{
  activeGenreType=event.target.value;activeGenreId='all';genrePage=1;renderGenres();
 });
-byId('genreYear').addEventListener('change',()=>{genrePage=1;loadGenreResults()});
+ byId('genreYear').addEventListener('change',()=>{genrePage=1;loadGenreResults()});
 byId('genreSort').addEventListener('change',()=>{genrePage=1;loadGenreResults()});
 
 populateFilters();
